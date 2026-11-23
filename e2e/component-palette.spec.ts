@@ -162,6 +162,31 @@ test.describe('Component palette', () => {
             expect(propertiesBox!.y).toBeGreaterThan(paletteBox!.y);
         });
 
+        test('fills the space below the palette, whatever it shows', async () => {
+            const panelBox = await palette.propertiesPanel.locator('xpath=..').boundingBox();
+
+            expect(await palette.propertiesPanel.boundingBox()).toEqual(panelBox);
+
+            await palette.expand('I/O');
+            await palette.clickTile('Clock');
+            await expect(palette.propertiesPanel).toContainText('Clock Properties');
+
+            expect(await palette.propertiesPanel.boundingBox()).toEqual(panelBox);
+        });
+
+        test('has room to open a dropdown below a component\'s last properties', async ({ page }) => {
+            await palette.expand('I/O');
+            await palette.clickTile('Clock');
+            await palette.property('Orientation').locator('p-select').click();
+
+            const options = page.getByRole('option');
+            await expect(options).toHaveText(['North', 'East', 'South', 'West']);
+            // the scroll panel clips what is past its bottom, so the last option has to end above it
+            const last = (await options.last().boundingBox())!;
+            const panel = (await palette.propertiesPanel.locator('.p-scrollpanel').boundingBox())!;
+            expect(last.y + last.height).toBeLessThanOrEqual(panel.y + panel.height);
+        });
+
         test('says nothing is selected when no placed component is selected', async () => {
             await expect(palette.propertiesPanel).toContainText('Nothing is selected.');
         });

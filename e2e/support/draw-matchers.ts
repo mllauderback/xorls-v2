@@ -100,6 +100,28 @@ export const expect = baseExpect.extend({
     },
 
     /**
+     * Two lengths in pixels are the same, give or take antialiasing at either end: within twice ANTIALIASING.
+     *
+     * @param received A length in pixels, like the width of a drawing
+     * @param expected The length it should be, in pixels
+     */
+    toBeCloseInPixelsTo(received: number, expected: number) {
+        const name = 'toBeCloseInPixelsTo';
+        const tolerance = 2 * ANTIALIASING;
+        const pass = Math.abs(received - expected) <= tolerance;
+
+        const { isNot, utils } = this;
+        function message() {
+            return `${utils.matcherHint(name, 'length', 'expected', { isNot })}\n\n` +
+                `Expected ${utils.printReceived(received)}px ${isNot ? 'not ' : ''}to be within ${tolerance}px of ` +
+                `${utils.printExpected(expected)}px (${ANTIALIASING}px of antialiasing at either end).\n` +
+                `Off by ${received - expected}px.`;
+        }
+
+        return { pass, message, name, expected, actual: received };
+    },
+
+    /**
      * A distance is an even multiple of the grid's cell size give or take antialiasing.
      * 
      * @param received A distance in pixels

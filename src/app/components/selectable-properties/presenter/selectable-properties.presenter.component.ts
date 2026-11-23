@@ -6,8 +6,12 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { ScrollPanelModule } from 'primeng/scrollpanel';
 import { SelectModule } from 'primeng/select';
-import type { PropertyField, PropertyListItem, SerializedPropertyValue } from '../../../models/Property';
+import { fitsSignalField, fitTypedValue, formatSignalValue, fromSerializedValue, IOFormat, maxSignalValue, signalPrefix, type PropertyField, type PropertyListItem, type SerializedPropertyValue } from '../../../models/Property';
 
+const SIGNAL_FORMAT_FIELDS: Partial<Record<PropertyField, PropertyField>> = {
+    'Output Value': 'Output Format',
+    'Input Value': 'Input Format',
+};
 /** An edit made in the panel, with the value in the form the store holds (a bigint as its decimal string). */
 export interface PropertyChange {
     field: PropertyField;
@@ -24,6 +28,8 @@ export interface PropertyChange {
  */
 @Component({
     selector: 'app-selectable-properties-presenter',
+    // fill the panel, so a dropdown near the last property has room to open instead of being cut off
+    host: { class: 'block w-full h-full' },
     imports: [
         FormsModule,
         CheckboxModule,
@@ -44,6 +50,9 @@ export class SelectablePropertiesPresenterComponent {
 
     @Output() propertyChange = new EventEmitter<PropertyChange>();
 
+    /** The signal value field being typed in, and the text it shows, until it loses focus. */
+    private typing: { field: PropertyField, text: string } | null = null;
+
     /** The id of a property's editor, for its label: the field in lower case with dashes, e.g. property-number-of-inputs. */
     protected inputId(field: PropertyField): string {
         return `property-${field.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
@@ -55,6 +64,65 @@ export class SelectablePropertiesPresenterComponent {
 
     protected max(property: PropertyListItem): number | undefined {
         return property.definition.kind === 'integer' ? property.definition.max : undefined;
+    }
+
+    private signalFormat(property: PropertyListItem): IOFormat {
+        const formatField = SIGNAL_FORMAT_FIELDS[property.field];
+        const format = this.properties.find(p => p.field === formatField)?.value;
+        return Object.values(IOFormat).includes(format as IOFormat) ? format as IOFormat : IOFormat.decimal;
+    }
+
+    private signalMax(): bigint | null {
+        const busWidth = this.properties.find(p => p.field === 'Bus Width')?.value;
+        return typeof busWidth === 'number' ? maxSignalValue(busWidth) : null;
+    }
+
+    /**
+     * A signal value as its field shows it: with the prefix of its format, which changes when the format does, and
+     * padded to the Bus Width. While the field is typed in, it shows what was typed instead, as onSignalInput kept it,
+     * so storing the value doesn't pad or redraw the field under the caret.
+     */
+    protected signalText(property: PropertyListItem): string {
+        if (this.typing?.field === property.field) return this.typing.text;
+        const value = fromSerializedValue(property.field, property.value);
+        return typeof value === 'bigint' ? formatSignalValue(value, this.signalFormat(property), this.signalMax()) : String(property.value);
+    }
+
+    /**
+     * Keeps the field to its format's prefix and the digits the format has, dropping anything else typed, and reports
+     * the value. An edit that would leave more digits than the Bus Width takes, or a value it has no room for, is
+     * ignored: the field goes back to what it was, with the caret where it was.
+     */
+    protected onSignalInput(property: PropertyListItem, input: HTMLInputElement) {
+        const format = this.signalFormat(property);
+        const prefix = signalPrefix(format);
+        const before = this.typing?.field === property.field ? this.typing.text : this.signalText(property);
+        const caretAt = input.selectionStart ?? input.value.length;
+        const fit = fitTypedValue(input.value, format);
+        if (fit && !fitsSignalField(fit, format, this.signalMax())) {
+            const caret = Math.max(0, caretAt - (input.value.length - before.length));
+            input.value = before;
+            input.setSelectionRange(caret, caret);
+            return;
+        }
+        const text = fit?.text ?? prefix;
+        if (text !== input.value) {
+            const typedAfterCaret = input.value.slice(caretAt);
+            const keptAfterCaret = (fitTypedValue(typedAfterCaret, format)?.text.length ?? prefix.length) - prefix.length;
+            const caret = Math.max(prefix.length, text.length - keptAfterCaret);
+            input.value = text;
+            input.setSelectionRange(caret, caret);
+        }
+        this.typing = { field: property.field, text };
+        if (!fit) return;
+        // the store holds the value, and blur shows what it holds: without this, blur puts back the old value
+        this.emit(property, fit.value.toString());
+    }
+
+    /** Shows the value the field holds, padded to the Bus Width, now that it isn't typed in. */
+    protected onSignalBlur(property: PropertyListItem, input: HTMLInputElement) {
+        this.typing = null;
+        input.value = this.signalText(property);
     }
 
     protected options(property: PropertyListItem): string[] {
@@ -70,7 +138,7 @@ export class SelectablePropertiesPresenterComponent {
     /** A number field, for a number or a bigint, changed. A cleared field changes nothing. */
     protected onNumberChange(property: PropertyListItem, value: number | null) {
         if (value === null || !Number.isFinite(value)) return;
-        this.emit(property, property.definition.kind === 'bigint' ? BigInt(Math.trunc(value)).toString() : value);
+        this.emit(property, value);
     }
 
     /** A text field lost focus or Enter was pressed in it. */

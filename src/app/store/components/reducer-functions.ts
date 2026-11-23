@@ -1,7 +1,7 @@
 import type { PaletteComponent } from "../../models/components/PaletteComponent";
 import type { PaletteComponentsState, PaletteComponentRecord, SelectableProperties, SelectedSelectable } from "./state";
 import type { PropertyField, SerializedPropertyRecord, SerializedPropertyValue } from "../../models/Property";
-import { fromSerializedValue, validatePropertyValue } from "../../models/Property";
+import { PROPERTY_DEFINITIONS, fitsBusWidth, fromSerializedValue, maxSignalValue, validatePropertyValue } from "../../models/Property";
 
 export function setSelectedPaletteComponentList(state: PaletteComponentsState, paletteComponents: PaletteComponentRecord): PaletteComponentsState {
     // console.log("componentsFeature: ", paletteComponentMap);
@@ -83,25 +83,41 @@ export function setSelectableProperties(state: PaletteComponentsState, selectabl
 
 /**
  * Changes the value of one of the shown properties. Returns the same state when nothing is shown, or the property is
- * missing, readonly or doesn't accept the value, so a bad edit never reaches the component.
+ * missing, readonly or doesn't accept the value, so a bad edit never reaches the component. Lowering the Bus Width
+ * lowers a signal value it no longer has room for to the largest it has, as the component does.
  */
 export function updateSelectableProperty(state: PaletteComponentsState, field: PropertyField, value: SerializedPropertyValue): PaletteComponentsState {
     const shown = state.selectableProperties;
     const property = shown?.values[field];
-    if (!shown || !property || property.readonly || !acceptsValue(field, value)) return state;
+    if (!shown || !property || property.readonly || !acceptsValue(field, value, shown.values)) return state;
     if (property.value === value) return state;
+    const values = { ...shown.values, [field]: { ...property, value } };
     return {
         ...state,
         selectableProperties: {
             ...shown,
-            values: { ...shown.values, [field]: { ...property, value } }
+            values: field === 'Bus Width' && typeof value === 'number' ? fitSignalValues(values, value) : values
         }
     };
 }
 
-function acceptsValue(field: PropertyField, value: SerializedPropertyValue): boolean {
+/** The values, with every signal value the bus width has no room for lowered to the largest it has room for. */
+function fitSignalValues(values: SerializedPropertyRecord, busWidth: number): SerializedPropertyRecord {
+    const max = maxSignalValue(busWidth);
+    const fitted = { ...values };
+    for (const [field, property] of Object.entries(values) as [PropertyField, NonNullable<SerializedPropertyRecord[PropertyField]>][]) {
+        if (PROPERTY_DEFINITIONS[field].kind !== 'bigint' || property.readonly) continue;
+        const value = fromSerializedValue(field, property.value);
+        if (typeof value === 'bigint' && value > max) fitted[field] = { ...property, value: max.toString() };
+    }
+    return fitted;
+}
+
+function acceptsValue(field: PropertyField, value: SerializedPropertyValue, values: SerializedPropertyRecord): boolean {
     const converted = fromSerializedValue(field, value);
-    return converted !== null && validatePropertyValue(field, converted);
+    if (converted === null || !validatePropertyValue(field, converted)) return false;
+    const busWidth = values['Bus Width']?.value;
+    return typeof converted !== 'bigint' || typeof busWidth !== 'number' || fitsBusWidth(converted, busWidth);
 }
 
 function clearPaletteHighlights(record: PaletteComponentRecord): PaletteComponentRecord {

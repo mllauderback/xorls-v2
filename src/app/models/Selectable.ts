@@ -122,4 +122,16 @@ export abstract class Selectable {
         if (!validatePropertyValue(field, value)) throw new Error(`${field} must be ${describeAcceptedValues(field)}, not ${String(value)}`);
         property.value = value;
     }
+
+    /**
+     * Sets a property's value the way setPropertyValue does, but also when the property is readonly: a readonly
+     * property is one the user can't change, and the selectable itself still can.
+     * @throws If the selectable doesn't have the property, or the field doesn't accept the value. Nothing changes then.
+     */
+    protected setOwnPropertyValue(field: PropertyField, value: PropertyType): void {
+        const property = this._properties.get(field);
+        if (!property) throw new Error(`${this.displayName} does not have property ${field}`);
+        if (!validatePropertyValue(field, value)) throw new Error(`${field} must be ${describeAcceptedValues(field)}, not ${String(value)}`);
+        property.setOwnValue(value);
+    }
 }

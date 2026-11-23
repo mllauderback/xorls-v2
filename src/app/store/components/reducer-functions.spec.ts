@@ -371,6 +371,54 @@ describe('components reducer functions', () => {
                 expect(functions.updateSelectableProperty(before, 'Output Value', 'ff')).toBe(before);
                 expect(functions.updateSelectableProperty(before, 'Output Value', 255)).toBe(before);
             });
+
+            it('should refuse a signal value its bus width has no room for', () => {
+                const before = buildState({
+                    selectableProperties: {
+                        target: { kind: 'preview', workspaceId: 'workspace-1', type: ComponentType.Input },
+                        values: {
+                            'Output Value': { value: '0', readonly: false },
+                            'Bus Width': { value: 4, readonly: false },
+                        },
+                    },
+                });
+
+                expect(functions.updateSelectableProperty(before, 'Output Value', '15').selectableProperties?.values['Output Value']?.value).toBe('15');
+                expect(functions.updateSelectableProperty(before, 'Output Value', '16')).toBe(before);
+                expect(functions.updateSelectableProperty(before, 'Output Value', '-1')).toBe(before);
+            });
+
+            it('should lower a signal value to the largest a lower bus width has room for', () => {
+                const before = buildState({
+                    selectableProperties: {
+                        target: { kind: 'preview', workspaceId: 'workspace-1', type: ComponentType.Input },
+                        values: {
+                            'Output Value': { value: '255', readonly: false },
+                            'Bus Width': { value: 8, readonly: false },
+                        },
+                    },
+                });
+
+                const values = functions.updateSelectableProperty(before, 'Bus Width', 2).selectableProperties?.values;
+
+                expect(values?.['Bus Width']?.value).toBe(2);
+                expect(values?.['Output Value']).toEqual({ value: '3', readonly: false });
+                expect(before.selectableProperties?.values['Output Value']?.value).toBe('255');
+            });
+
+            it('should keep a signal value that still fits when the bus width changes', () => {
+                const before = buildState({
+                    selectableProperties: {
+                        target: { kind: 'preview', workspaceId: 'workspace-1', type: ComponentType.Input },
+                        values: {
+                            'Output Value': { value: '3', readonly: false },
+                            'Bus Width': { value: 8, readonly: false },
+                        },
+                    },
+                });
+
+                expect(functions.updateSelectableProperty(before, 'Bus Width', 2).selectableProperties?.values['Output Value']?.value).toBe('3');
+            });
         });
     });
 });
