@@ -5,6 +5,18 @@ export enum Orientation {
     west = 'West'
 }
 
+export enum IOFormat {
+    binary = 'Binary',
+    octal = 'Octal',
+    decimal = 'Decimal',
+    hex = 'Hex'
+}
+
+export enum Enable {
+    high = 'High',
+    low = 'Low'
+}
+
 export type PropertyType = number | string | boolean | bigint;
 
 /** How a property's value is edited, and which values it accepts. */
@@ -29,9 +41,15 @@ export type PropertyDefinition =
  */
 const DEFINITIONS = {
     'Number of Inputs': { kind: 'integer', min: 2, max: 32 },
+    // a seven-segment display's handles are spread along a side 8 cells long, which has room for 8 on grid points
+    'Digits': { kind: 'integer', min: 1, max: 8 },
+    'Enable': { kind: 'enum', options: Object.values(Enable) },
+    'Clock Speed': { kind: 'integer', min: 1, max: 500 },
     'Orientation': { kind: 'enum', options: Object.values(Orientation) },
-    'Output Value': { kind: 'bigint' },
     'Input Value': { kind: 'bigint' },
+    'Input Format': { kind: 'enum', options: Object.values(IOFormat) },
+    'Output Value': { kind: 'bigint' },
+    'Output Format': { kind: 'enum', options: Object.values(IOFormat) },
     'Bus Width': { kind: 'integer', min: 1, max: 64 },
     'Label': { kind: 'text' },
     'Font Size': { kind: 'integer', min: 6, max: 72 },
@@ -59,6 +77,74 @@ export function validatePropertyValue(field: PropertyField, value: PropertyType)
         case 'boolean':
             return typeof value === 'boolean';
     }
+}
+
+export function maxSignalValue(busWidth: number): bigint {
+    return (1n << BigInt(busWidth)) - 1n;
+}
+
+export function fitsBusWidth(value: bigint, busWidth: number): boolean {
+    return value >= 0n && value <= maxSignalValue(busWidth);
+}
+
+const RADIX: Readonly<Record<IOFormat, number>> = {
+    [IOFormat.binary]: 2,
+    [IOFormat.octal]: 8,
+    [IOFormat.decimal]: 10,
+    [IOFormat.hex]: 16,
+};
+
+/** Writes a value in a format, without a prefix or padding: 200 in Hex is C8. */
+export function formatValue(value: bigint, format: IOFormat): string {
+    return value.toString(RADIX[format] ?? 10).toUpperCase();
+}
+
+/** The prefix a signal field shows in front of a value in the format: 0x for Hex, 0o for Octal, 0b for Binary, none for Decimal. */
+export function signalPrefix(format: IOFormat): string {
+    const prefix = {
+        [IOFormat.binary]: '0b',
+        [IOFormat.octal]: '0o',
+        [IOFormat.decimal]: '',
+        [IOFormat.hex]: '0x',
+    };
+    return prefix[format] ?? '';
+}
+
+/**
+ * Writes a value as a signal field shows it: with its format's prefix, then padded with zeros to as many digits as max
+ * takes, so it shows every bit: 4 with a max of 15 is 0b0100 in binary, and 12 with a max of 255 is 0x0C in hex.
+ * Decimal digits don't line up with bits, so a decimal value isn't padded, and nothing is padded without a max.
+ */
+export function formatSignalValue(value: bigint, format: IOFormat, max: bigint | null): string {
+    const text = formatValue(value, format);
+    const padded = max === null || format === IOFormat.decimal ? text : text.padStart(formatValue(max, format).length, '0');
+    return signalPrefix(format) + padded;
+}
+
+/**
+ * Reads what is typed into a signal field in its format, and the text the field should show for it while it is typed
+ * in: the format's prefix, then only the digits the format has, as they were typed. Anything else typed, a digit the
+ * format doesn't have or another format's prefix, is dropped.
+ * @returns null if no digits are left, like an empty field or the prefix on its own
+ */
+export function fitTypedValue(typed: string, format: IOFormat): { value: bigint, text: string } | null {
+    const prefix = signalPrefix(format);
+    const trimmed = typed.trimStart();
+    const afterPrefix = prefix !== '' && trimmed.toLowerCase().startsWith(prefix) ? trimmed.slice(prefix.length) : typed;
+    const digits = '0123456789ABCDEF'.slice(0, RADIX[format] ?? 10);
+    const text = [...afterPrefix.toUpperCase()].filter(c => digits.includes(c)).join('');
+    return text === '' ? null : { value: BigInt(prefix + text), text: prefix + text };
+}
+
+/**
+ * Says whether what fitTypedValue read has room in a signal field: no more digits than max takes in the format, and
+ * no more than max. Zeros typed in front count as digits, so 01101 has no room with a max of 15. Anything has room
+ * without a max.
+ */
+export function fitsSignalField(fit: { value: bigint, text: string }, format: IOFormat, max: bigint | null): boolean {
+    if (max === null) return true;
+    const digitCount = fit.text.length - signalPrefix(format).length;
+    return digitCount <= formatValue(max, format).length && fit.value <= max;
 }
 
 /** Says which values a field accepts, for error messages, e.g. "a whole number from 2 to 32". */
@@ -99,6 +185,14 @@ export class Property {
      */
     public set value(value: PropertyType) {
         if (this.isReadonly) throw new Error(`Property is readonly`);
+        this._value = value;
+    }
+
+    /**
+     * Sets the value even when the property is readonly, which only stops the user from changing it. Only the
+     * selectable that owns the property calls it, through setOwnPropertyValue: outside code sees a ReadonlyProperty.
+     */
+    public setOwnValue(value: PropertyType): void {
         this._value = value;
     }
 

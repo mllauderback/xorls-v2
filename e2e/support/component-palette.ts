@@ -9,7 +9,7 @@ export type Category = (typeof CATEGORIES)[number];
 /** The component types of each category, in the order the palette shows them. Mirrors initialComponentsState. */
 export const COMPONENTS: Record<Category, readonly string[]> = {
     'Gates': ['AndGate', 'OrGate', 'XorGate', 'NotGate', 'Buffer', 'NandGate', 'NorGate', 'XnorGate'],
-    'I/O': ['Input', 'Output', 'SevenSegmentDisplay'],
+    'I/O': ['Input', 'Output', 'SevenSegmentDisplay', 'Clock'],
     'Decorations': ['Text'],
 };
 

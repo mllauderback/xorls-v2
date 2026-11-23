@@ -122,6 +122,7 @@ describe('ComponentFactory', () => {
             expect(isIOComponent(createPlaceable(ComponentType.Input, { x: 0, y: 0 }))).toBe(true);
             expect(isIOComponent(createPlaceable(ComponentType.Output, { x: 0, y: 0 }))).toBe(true);
             expect(isIOComponent(createPlaceable(ComponentType.SevenSeg, { x: 0, y: 0 }))).toBe(true);
+            expect(isIOComponent(createPlaceable(ComponentType.Clock, { x: 0, y: 0 }))).toBe(true);
             expect(isIOComponent(createPlaceable(ComponentType.AndGate, { x: 0, y: 0 }))).toBe(false);
             expect(isIOComponent(createPlaceable(ComponentType.Text, { x: 0, y: 0 }))).toBe(false);
         });

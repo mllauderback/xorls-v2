@@ -25,6 +25,7 @@ const factories: Record<ComponentType, (position: Point) => Placeable> = {
     [ComponentType.Input]: p => new io.Input(p),
     [ComponentType.Output]: p => new io.Output(p),
     [ComponentType.SevenSeg]: p => new io.SevenSegmentDisplay(p),
+    [ComponentType.Clock]: p => new io.Clock(p),
     [ComponentType.Text]: p => new decorations.Text(p),
 };
 
@@ -57,5 +58,6 @@ export function isPlaceable(selectable: Selectable | null | undefined): selectab
 export function isIOComponent(selectable: Selectable): boolean {
     return selectable instanceof io.Input
         || selectable instanceof io.Output
-        || selectable instanceof io.SevenSegmentDisplay;
+        || selectable instanceof io.SevenSegmentDisplay
+        || selectable instanceof io.Clock;
 }

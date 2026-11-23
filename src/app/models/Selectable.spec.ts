@@ -90,6 +90,11 @@ describe('Selectable', () => {
     });
 
     it('should hand outside code properties it can read but not write', () => {
+        function ownWriteOutside() {
+            // @ts-expect-error nor can it reach the write the selectable uses for its own readonly properties
+            label.setOwnValue('b');
+        }
+
         const thing = new MinimalSelectable();
         const label = thing.properties.get('Label')!;
 
@@ -105,6 +110,7 @@ describe('Selectable', () => {
             label.value = 'b';
         };
         expect(writeOutside).toBeTypeOf('function');
+        expect(ownWriteOutside).toBeTypeOf('function');
         // @ts-expect-error the record can't be replaced either
         expect(() => thing.properties = new PropertyRecord({})).toThrow();
     });

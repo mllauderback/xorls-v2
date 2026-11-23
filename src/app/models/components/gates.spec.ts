@@ -1,61 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import type { DrawState } from '../Drawable';
 import type { Point } from '../Point';
-import type { Component, Gate } from './Component';
+import type { Component } from './Component';
 import * as gates from './gates';
 import { GRID_SPACING } from '../../components/canvas-layers/grid-canvas-layer/Grid';
-
-/**
- * A stand-in for a canvas context that records points along every path a component draws: the end points of lines,
- * and samples along arcs and bezier curves.
- */
-function recordPath(component: Component): Point[] {
-    const points: Point[] = [];
-    // the current point before the transform, which is what curves continue from
-    let current: Point = { x: 0, y: 0 };
-    let matrix = [1, 0, 0, 1, 0, 0];
-    const saved: number[][] = [];
-    function at(x: number, y: number) {
-        current = { x, y };
-        const [a, b, c, d, e, f] = matrix;
-        points.push({ x: a * x + c * y + e, y: b * x + d * y + f });
-    }
-    const ctx = {
-        save: () => saved.push(matrix),
-        restore: () => { matrix = saved.pop()!; },
-        transform(a: number, b: number, c: number, d: number, e: number, f: number) {
-            const [ma, mb, mc, md, me, mf] = matrix;
-            matrix = [ma * a + mc * b, mb * a + md * b, ma * c + mc * d, mb * c + md * d, ma * e + mc * f + me, mb * e + md * f + mf];
-        },
-        moveTo: at,
-        lineTo: at,
-        bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number) {
-            const p0 = current;
-            for (let i = 1; i <= 20; i++) {
-                const t = i / 20, u = 1 - t;
-                at(
-                    u ** 3 * p0.x + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t ** 3 * x,
-                    u ** 3 * p0.y + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t ** 3 * y,
-                );
-            }
-        },
-        arc(cx: number, cy: number, r: number, start: number, end: number, ccw = false) {
-            let sweep = end - start;
-            if (!ccw && sweep < 0) sweep += 2 * Math.PI;
-            if (ccw && sweep > 0) sweep -= 2 * Math.PI;
-            if (Math.abs(end - start) >= 2 * Math.PI) sweep = ccw ? -2 * Math.PI : 2 * Math.PI;
-            for (let i = 0; i <= 40; i++) {
-                const angle = start + sweep * i / 40;
-                at(cx + r * Math.cos(angle), cy + r * Math.sin(angle));
-            }
-        },
-    } as unknown as OffscreenCanvasRenderingContext2D;
-    component.draw(ctx, {} as DrawState);
-    return points;
-}
+import { recordDrawing } from '../../../../vitest.setup';
 
 const position = { x: 5, y: 10 };
-const allGates: [string, Gate][] = [
+const allGates: [string, gates.Gate][] = [
     ['AndGate', new gates.AndGate({ ...position }, 2)],
     ['OrGate', new gates.OrGate({ ...position }, 2)],
     ['XorGate', new gates.XorGate({ ...position }, 2)],
@@ -68,7 +19,7 @@ const allGates: [string, Gate][] = [
 
 describe('gates', () => {
     describe.each(allGates)('%s', (_, gate) => {
-        const points = recordPath(gate);
+        const points = recordDrawing(gate).points;
         const minX = Math.min(...points.map(p => p.x));
         const minY = Math.min(...points.map(p => p.y));
         const maxX = Math.max(...points.map(p => p.x));
@@ -194,7 +145,7 @@ function bodyTop(gate: Component): number {
 }
 
 describe('gates with two or more inputs', () => {
-    const extendedBacks: [string, (inputs: number) => gates.ExtendedBackGate][] = [
+    const extendedBacks: [string, (inputs: number) => gates.Gate][] = [
         ['AndGate', n => new gates.AndGate({ ...position }, n)],
         ['NandGate', n => new gates.NandGate({ ...position }, n)],
         ['OrGate', n => new gates.OrGate({ ...position }, n)],
@@ -220,7 +171,7 @@ describe('gates with two or more inputs', () => {
         ])('should have a 6 cell wide footprint that covers everything it draws with %s inputs, %s cells high', (inputs, height) => {
             const gate = create(inputs);
             const box = gate.getBoundingBox();
-            const points = recordPath(gate);
+            const points = recordDrawing(gate).points;
             const ys = points.map(p => p.y);
             // the back ends half a cell past an outer-most input, unless every input is inside the body
             const margin = inputs > 3 ? 0.5 : 0;
@@ -237,12 +188,12 @@ describe('gates with two or more inputs', () => {
 
         it('should keep its body where it is when inputs are added', () => {
             const gate = create(2);
-            const before = recordPath(gate).filter(p => p.x > position.x + 1.5);
+            const before = recordDrawing(gate).points.filter(p => p.x > position.x + 1.5);
 
             gate.updateProperty('Number of Inputs', 16);
 
             // the output stub and the front of the body are drawn in the same place
-            expect(recordPath(gate).filter(p => p.x > position.x + 1.5)).toEqual(expect.arrayContaining(before));
+            expect(recordDrawing(gate).points.filter(p => p.x > position.x + 1.5)).toEqual(expect.arrayContaining(before));
             expect(gate.position).toEqual(position);
         });
 
@@ -259,7 +210,7 @@ describe('gates with two or more inputs', () => {
         it('should keep its inputs on grid points when it is placed on one', () => {
             const gate = create(16);
             const box = gate.getBoundingBox();
-            const handles = gate.getNodeHandlePositions();
+            const handles = gate.getInputHandlePositions();
 
             expect(handles.every(Number.isInteger)).toBe(true);
             expect(Number.isInteger(box.top)).toBe(true);
@@ -286,7 +237,7 @@ describe('gates with a curved back', () => {
             [15, [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
             [16, [-6, -5, -4, -3, -2, -1, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10]],
         ])('should put %s inputs on %j', (inputs, handles) => {
-            expect(create(inputs).getNodeHandlePositions()).toEqual(handles);
+            expect(create(inputs).getInputHandlePositions()).toEqual(handles);
         });
 
         it.each([
@@ -305,7 +256,7 @@ describe('gates with a curved back', () => {
             [32, -14.5, 18.5],
         ])('should give %s inputs a back from %s to %s', (inputs, top, bottom) => {
             const gate = create(inputs);
-            const ys = recordPath(gate).map(p => p.y);
+            const ys = recordDrawing(gate).points.map(p => p.y);
 
             expect(Math.min(...ys)).toBeCloseTo(bodyTop(gate) + top);
             expect(Math.max(...ys)).toBeCloseTo(bodyTop(gate) + bottom);
@@ -313,9 +264,9 @@ describe('gates with a curved back', () => {
 
         it.each([10, 15, 16, 32])('should start every input stub on the back with %s inputs', inputs => {
             const gate = create(inputs);
-            const points = recordPath(gate);
+            const points = recordDrawing(gate).points;
 
-            for (const handle of gate.getNodeHandlePositions()) {
+            for (const handle of gate.getInputHandlePositions()) {
                 const y = bodyTop(gate) + handle;
                 const stub = points.find((p, i) => p.x === position.x && p.y === y && i > 0 && points[i - 1].y === y)!;
                 const start = points[points.indexOf(stub) - 1];
@@ -346,7 +297,7 @@ describe('gates with a straight back', () => {
             [32, -14.5, 18.5],
         ])('should give %s inputs a back from %s to %s', (inputs, top, bottom) => {
             const gate = create(inputs);
-            const ys = recordPath(gate).map(p => p.y);
+            const ys = recordDrawing(gate).points.map(p => p.y);
 
             expect(Math.min(...ys)).toBeCloseTo(bodyTop(gate) + top);
             expect(Math.max(...ys)).toBeCloseTo(bodyTop(gate) + bottom);
@@ -354,9 +305,9 @@ describe('gates with a straight back', () => {
 
         it('should draw every input stub from the back to the left edge', () => {
             const gate = create(16);
-            const points = recordPath(gate);
+            const points = recordDrawing(gate).points;
 
-            for (const handle of gate.getNodeHandlePositions()) {
+            for (const handle of gate.getInputHandlePositions()) {
                 const y = bodyTop(gate) + handle;
                 const stub = points.findIndex((p, i) => p.x === position.x && p.y === y && i > 0 && points[i - 1].y === y);
                 expect(points[stub - 1], `input at ${handle}`).toEqual({ x: position.x + 1, y });
@@ -365,8 +316,37 @@ describe('gates with a straight back', () => {
     });
 });
 
+describe('gates with a single input', () => {
+    const singleInputGates: [string, () => gates.StraightBackGate][] = [
+        ['NotGate', () => new gates.NotGate({ ...position })],
+        ['Buffer', () => new gates.Buffer({ ...position })],
+    ];
+
+    describe.each(singleInputGates)('%s', (_, create) => {
+        it('should be a gate with a straight back', () => {
+            expect(create()).toBeInstanceOf(gates.StraightBackGate);
+        });
+
+        it('should keep its one input in the middle of its back, which can\'t be changed', () => {
+            const gate = create();
+
+            expect(gate.getInputHandlePositions()).toEqual([1]);
+            expect(gate.getOutputHandlePositions()).toEqual([{ x: 4, y: 1 }]);
+            expect(() => gate.updateProperty('Number of Inputs', 2)).toThrow();
+            expect(gate.inodes).toHaveLength(1);
+        });
+
+        it('should draw its back from the top to the bottom of the triangle, and its input stub from there to the left edge', () => {
+            const points = recordDrawing(create()).points;
+
+            expect(points.slice(0, 2)).toEqual([{ x: position.x + 1, y: position.y }, { x: position.x + 1, y: position.y + 2 }]);
+            expect(points.slice(-2)).toEqual([{ x: position.x + 1, y: position.y + 1 }, { x: position.x, y: position.y + 1 }]);
+        });
+    });
+});
+
 describe('gates facing another way', () => {
-    const facingGates: [string, () => Gate][] = [
+    const facingGates: [string, () => gates.Gate][] = [
         ['AndGate', () => new gates.AndGate({ ...position }, 2)],
         ['NandGate with 16 inputs', () => new gates.NandGate({ ...position }, 16)],
         ['OrGate with 7 inputs', () => new gates.OrGate({ ...position }, 7)],
@@ -380,7 +360,7 @@ describe('gates facing another way', () => {
             const east = gate.getBoundingBox();
             gate.updateProperty('Orientation', orientation);
             const box = gate.getBoundingBox();
-            const points = recordPath(gate);
+            const points = recordDrawing(gate).points;
             const xs = points.map(p => p.x);
             const ys = points.map(p => p.y);
             const left = position.x + box.left, top = position.y + box.top;
@@ -428,12 +408,12 @@ describe('gates facing another way', () => {
 
         expect(gate.toDiagram({ x: position.x + 6, y: position.y + 2 })).toEqual({ x: position.x + pin.x, y: position.y + pin.y });
         // the output stub ends there
-        expect(recordPath(gate)).toContainEqual({ x: position.x + pin.x, y: position.y + pin.y });
+        expect(recordDrawing(gate).points).toContainEqual({ x: position.x + pin.x, y: position.y + pin.y });
     });
 });
 
 describe('input nodes', () => {
-    const multiInputGates: [string, (inputs: number) => Gate][] = [
+    const multiInputGates: [string, (inputs: number) => gates.Gate][] = [
         ['AndGate', inputs => new gates.AndGate({ ...position }, inputs)],
         ['NandGate', inputs => new gates.NandGate({ ...position }, inputs)],
         ['OrGate', inputs => new gates.OrGate({ ...position }, inputs)],
@@ -448,13 +428,13 @@ describe('input nodes', () => {
             const gate = create(inputs);
 
             expect(gate.inodes.map(node => node.position)).toEqual(
-                gate.getNodeHandlePositions().map(handleY => ({ x: position.x, y: position.y + handleY })));
+                gate.getInputHandlePositions().map(handleY => ({ x: position.x, y: position.y + handleY })));
         });
 
         it.each(orientations)('should put the input nodes at the ends of the handles it draws, facing %s', orientation => {
             const gate = create(7);
             gate.updateProperty('Orientation', orientation);
-            const path = recordPath(gate);
+            const path = recordDrawing(gate).points;
             const box = gate.getBoundingBox();
             const left = position.x + box.left, top = position.y + box.top;
             // the back is the edge the inputs come in at
@@ -490,7 +470,7 @@ describe('input nodes', () => {
             expect(gate.inodes).toEqual(inodes);
             gate.inodes.forEach((node, i) => expect(node).toBe(inodes[i]));
             expect(gate.inodes.map(node => node.position)).toEqual(gate.inputNodePositions());
-            expect(recordPath(gate)).toEqual(expect.arrayContaining(gate.inodes.map(node => node.position)));
+            expect(recordDrawing(gate).points).toEqual(expect.arrayContaining(gate.inodes.map(node => node.position)));
         });
 
         it('should lay out new nodes for a new number of inputs, turned around its new box', () => {
@@ -501,7 +481,7 @@ describe('input nodes', () => {
             gate.updateProperty('Number of Inputs', 16);
 
             expect(gate.inodes).toHaveLength(16);
-            const path = recordPath(gate);
+            const path = recordDrawing(gate).points;
             for (const node of gate.inodes) expect(path).toContainEqual(node.position);
             expect(new Set(gate.inodes.map(node => node.position.x)).size).toBe(16);
         });
@@ -531,7 +511,7 @@ describe.each([
 
         expect(gate.inodes[0]).toBe(inode);
         expect(inode.position).toEqual({ x: position.x + end.x, y: position.y + end.y });
-        expect(recordPath(gate)).toContainEqual(inode.position);
+        expect(recordDrawing(gate).points).toContainEqual(inode.position);
     });
 
     it('should move with the gate', () => {
@@ -544,7 +524,7 @@ describe.each([
 });
 
 describe('output nodes', () => {
-    const allGates: [string, () => Gate, Point][] = [
+    const allGates: [string, () => gates.Gate, Point][] = [
         // the end of the output stub when the gate faces east, from its position
         ['AndGate', () => new gates.AndGate({ ...position }, 2), { x: 6, y: 2 }],
         ['NandGate', () => new gates.NandGate({ ...position }, 16), { x: 6, y: 2 }],
@@ -562,7 +542,7 @@ describe('output nodes', () => {
 
             expect(gate.onodes).toHaveLength(1);
             expect(gate.onodes[0].position).toEqual({ x: position.x + east.x, y: position.y + east.y });
-            expect(recordPath(gate)).toContainEqual(gate.onodes[0].position);
+            expect(recordDrawing(gate).points).toContainEqual(gate.onodes[0].position);
         });
 
         it.each(['South', 'West', 'North'])('should be at the end of the output stub it draws, on the front of its box, facing %s', orientation => {
@@ -578,7 +558,7 @@ describe('output nodes', () => {
             expect(gate.onodes[0]).toBe(onode);
             expect(onode.position).toEqual(gate.toDiagram({ x: position.x + east.x, y: position.y + east.y }));
             expect(onode.position).toMatchObject(front);
-            expect(recordPath(gate)).toContainEqual(onode.position);
+            expect(recordDrawing(gate).points).toContainEqual(onode.position);
         });
 
         it('should move with the gate', () => {
@@ -588,7 +568,7 @@ describe('output nodes', () => {
             gate.position = { x: 20, y: 30 };
 
             expect(gate.onodes[0].position).toEqual(gate.outputNodePositions()[0]);
-            expect(recordPath(gate)).toContainEqual(gate.onodes[0].position);
+            expect(recordDrawing(gate).points).toContainEqual(gate.onodes[0].position);
         });
     });
 
@@ -602,6 +582,6 @@ describe('output nodes', () => {
 
         expect(gate.onodes[0]).toBe(onode);
         expect(onode.position).toEqual(gate.toDiagram({ x: position.x + 6, y: position.y + 2 }));
-        expect(recordPath(gate)).toContainEqual(onode.position);
+        expect(recordDrawing(gate).points).toContainEqual(onode.position);
     });
 });
