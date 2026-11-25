@@ -458,8 +458,7 @@ const SEGMENTS: readonly { x: number, y: number, width: number, height: number }
  * Shows digits in the diagram, one seven-segment digit for each of its Digits, side by side in a body 4 cells wide for
  * each digit and 8 cells tall. Like an Output, the body faces east whichever way the display faces, and its input
  * handles come out of the side opposite the way it faces, one for each digit, with a 7 bit input node at each handle's
- * end. Facing east, they are on its left like the display's icon in the palette. They are laid out like a gate's
- * inputs: a cell apart and centered, with the middle cell left empty for an even number of digits.
+ * end. Facing east, they are on its left like the display's icon in the palette.
  *
  * Its segments come from the Input Value: the rightmost digit takes its 7 lowest bits, and each digit takes the next 7
  * bits to the left. In each digit the lowest bit is segment a, up to segment g. The Enable property picks which level

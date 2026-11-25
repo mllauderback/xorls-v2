@@ -371,6 +371,22 @@ describe('components reducer functions', () => {
                 expect(functions.updateSelectableProperty(before, 'Output Value', 'ff')).toBe(before);
                 expect(functions.updateSelectableProperty(before, 'Output Value', 255)).toBe(before);
             });
+
+            it('should refuse a signal value its bus width has no room for', () => {
+                const before = buildState({
+                    selectableProperties: {
+                        target: { kind: 'preview', workspaceId: 'workspace-1', type: ComponentType.Input },
+                        values: {
+                            'Output Value': { value: '0', readonly: false },
+                            'Bus Width': { value: 4, readonly: false },
+                        },
+                    },
+                });
+
+                expect(functions.updateSelectableProperty(before, 'Output Value', '15').selectableProperties?.values['Output Value']?.value).toBe('15');
+                expect(functions.updateSelectableProperty(before, 'Output Value', '16')).toBe(before);
+                expect(functions.updateSelectableProperty(before, 'Output Value', '-1')).toBe(before);
+            });
         });
     });
 });

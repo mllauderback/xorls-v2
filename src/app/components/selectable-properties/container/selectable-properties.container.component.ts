@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Store } from '@ngrx/store';
 import type { Observable } from 'rxjs';
@@ -30,6 +30,7 @@ import type { PropertyListItem } from '../../../models/Property';
 })
 export class SelectablePropertiesContainerComponent {
     private store = inject<Store<PaletteComponentsState>>(Store);
+    private cdr = inject(ChangeDetectorRef);
 
     /** The kind of component whose properties are shown, or null when none are. */
     protected type$: Observable<string | null> = this.store.select(componentsFeature.selectSelectableProperties).pipe(
@@ -39,5 +40,6 @@ export class SelectablePropertiesContainerComponent {
 
     protected onPropertyChange({ field, value }: PropertyChange) {
         this.store.dispatch(actions.updateSelectableProperty({ field, value }));
+        this.cdr.detectChanges(); // could change detect twice if onPropertyChange is called during another emit - not an issue for now.
     }
 }

@@ -14,9 +14,9 @@ import type { PropertyChange } from './selectable-properties.presenter.component
 import { SelectablePropertiesPresenterComponent } from './selectable-properties.presenter.component';
 import { ComponentType } from '../../../models/components/Component';
 import { AndGate } from '../../../models/components/gates';
-import { Input } from '../../../models/components/io';
+import { Input, Output, SevenSegmentDisplay } from '../../../models/components/io';
 import { PROPERTY_DEFINITIONS, toOrderedList } from '../../../models/Property';
-import type { PropertyListItem } from '../../../models/Property';
+import type { PropertyField, PropertyListItem, SerializedPropertyValue } from '../../../models/Property';
 
 /** PrimeNG's scroll panel measures its content to size its scroll bars, which the test DOM can't do (calc(NaN%)). */
 // eslint-disable-next-line @angular-eslint/component-selector -- it has to match the selector of the component it replaces
@@ -54,6 +54,12 @@ describe('SelectablePropertiesComponent', () => {
     }
     const label: PropertyListItem = { field: 'Label', value: 'clk', readonly: false, definition: PROPERTY_DEFINITIONS['Label'] };
 
+    /** An Input's properties, with some values changed. */
+    function inputProperties(values: Partial<Record<PropertyField, SerializedPropertyValue>> = {}): PropertyListItem[] {
+        return toOrderedList(new Input({ x: 0, y: 0 }).properties.serialize())
+            .map(p => Object.hasOwn(values, p.field) ? { ...p, value: values[p.field]! } : p);
+    }
+
     it('should say nothing is selected when no properties are shown', () => {
         show(null, []);
 
@@ -72,6 +78,16 @@ describe('SelectablePropertiesComponent', () => {
 
         const labels = fixture.debugElement.queryAll(By.css('.property label')).map(l => l.nativeElement.textContent.trim());
         expect(labels).toEqual(['Orientation', 'Output Value', 'Output Format', 'Bus Width', 'Label']);
+    });
+
+    it('should list the properties of an Output and a seven-segment display', () => {
+        show(ComponentType.Output, toOrderedList(new Output({ x: 0, y: 0 }).properties.serialize()));
+        let labels = fixture.debugElement.queryAll(By.css('.property label')).map(l => l.nativeElement.textContent.trim());
+        expect(labels).toEqual(['Orientation', 'Input Value', 'Input Format', 'Bus Width', 'Label']);
+
+        show(ComponentType.SevenSeg, toOrderedList(new SevenSegmentDisplay({ x: 0, y: 0 }).properties.serialize()));
+        labels = fixture.debugElement.queryAll(By.css('.property label')).map(l => l.nativeElement.textContent.trim());
+        expect(labels).toEqual(['Digits', 'Enable', 'Orientation', 'Input Value', 'Input Format', 'Bus Width', 'Label']);
     });
 
     it('should pick the editor that fits each kind of property', () => {
@@ -143,6 +159,73 @@ describe('SelectablePropertiesComponent', () => {
             input.dispatchEvent(new Event('input'));
 
             expect(changes).toEqual([{ field: 'Output Value', value: '255' }]);
+        });
+
+        describe('signal value field', () => {
+            function valueInput(): HTMLInputElement {
+                return row('property-output-value').query(By.css('input')).nativeElement;
+            }
+            function type(text: string) {
+                const input = valueInput();
+                input.value = text;
+                input.dispatchEvent(new Event('input'));
+            }
+
+            it.each([
+                ['Binary', '11001000'],
+                ['Octal', '310'],
+                ['Decimal', '200'],
+                ['Hex', 'C8'],
+            ])('should show the value in the %s format', (format, text) => {
+                show(ComponentType.Input, inputProperties({ 'Bus Width': 8, 'Output Value': '200', 'Output Format': format }));
+
+                expect(valueInput().value).toBe(text);
+            });
+
+            it('should read what is typed in the format', () => {
+                show(ComponentType.Input, inputProperties({ 'Bus Width': 8, 'Output Format': 'Hex' }));
+
+                type('c8');
+
+                expect(valueInput().value).toBe('C8');
+                expect(changes).toEqual([{ field: 'Output Value', value: '200' }]);
+            });
+
+            it('should turn a digit the format doesn\'t have into its highest digit', () => {
+                show(ComponentType.Input, inputProperties({ 'Bus Width': 8, 'Output Format': 'Octal' }));
+
+                type('9');
+
+                expect(valueInput().value).toBe('7');
+                expect(changes).toEqual([{ field: 'Output Value', value: '7' }]);
+            });
+
+            it('should hold the value to the largest its bus width has room for', () => {
+                show(ComponentType.Input, inputProperties({ 'Bus Width': 2, 'Output Format': 'Decimal' }));
+
+                type('5');
+
+                expect(valueInput().value).toBe('3');
+                expect(changes).toEqual([{ field: 'Output Value', value: '3' }]);
+            });
+
+            it('should report nothing when nothing that can be read is typed', () => {
+                show(ComponentType.Input, inputProperties({ 'Bus Width': 8, 'Output Format': 'Decimal' }));
+
+                type('');
+
+                expect(changes).toEqual([]);
+            });
+
+            it('should show the value it is given back when it loses focus', () => {
+                show(ComponentType.Input, inputProperties({ 'Bus Width': 4, 'Output Value': '5' }));
+                const input = valueInput();
+
+                input.value = '';
+                input.dispatchEvent(new Event('blur'));
+
+                expect(input.value).toBe('101');
+            });
         });
 
         it('should not report a cleared number field', () => {
