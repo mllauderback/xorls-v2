@@ -16,6 +16,7 @@ const everyComponent: (() => Component)[] = [
     () => new io.Input({ x: 0, y: 0 }),
     () => new io.Output({ x: 0, y: 0 }),
     () => new io.SevenSegmentDisplay({ x: 0, y: 0 }),
+    () => new io.Clock({ x: 0, y: 0 }),
 ];
 
 describe('Component', () => {

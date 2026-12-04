@@ -24,7 +24,7 @@ function expectClose(actual: number, expected: number, what: string) {
 }
 
 /**
- * The Input, Output and seven-segment display, from the I/O category of the palette: their properties in the panel,
+ * The Input, Output, seven-segment display and clock, from the I/O category of the palette: their properties in the panel,
  * and how they are drawn once placed. Wires aren't there yet, so nothing here sets an Output's or a display's value,
  * or an Output's bus width: they keep the values they start with.
  *
@@ -365,6 +365,87 @@ test.describe('IO components', () => {
                 expect(size(high)).toEqual(size(low));
                 // the 7 segments of a digit fill more than its outline and handle take
                 expect(low.count).toBeGreaterThan(2 * high.count);
+            });
+        });
+    });
+
+    test.describe('clock', () => {
+        const CLOCK = 'Clock';
+
+        test.describe('properties', () => {
+            test('shows its properties, with a clock speed of 5 Hz and a bus width of 1 to start with', async () => {
+                await pick(CLOCK);
+
+                await expect(labels()).toHaveText(['Clock Speed', 'Orientation', 'Bus Width', 'Label']);
+                await expect(palette.property('Clock Speed').locator('input')).toHaveValue('5');
+                await expect(palette.property('Clock Speed').locator('input')).toBeEnabled();
+                await expect(palette.property('Bus Width').locator('input')).toHaveValue('1');
+                await expect(palette.property('Bus Width').locator('input')).toBeEnabled();
+            });
+
+            test('takes a bus width from 1 to 64', async () => {
+                await pick(CLOCK);
+
+                await setNumber('Bus Width', 65, 64);
+                await setNumber('Bus Width', 0, 1);
+                await setNumber('Bus Width', 8);
+
+                await expect(palette.property('Bus Width').locator('input')).toHaveValue('8');
+            });
+
+            test('takes a clock speed from 1 to 500 Hz', async () => {
+                await pick(CLOCK);
+
+                await setNumber('Clock Speed', 501, 500);
+                await setNumber('Clock Speed', 0, 1);
+                await setNumber('Clock Speed', 60);
+
+                await expect(palette.property('Clock Speed').locator('input')).toHaveValue('60');
+            });
+        });
+
+        test.describe('drawing', () => {
+            test('is drawn on the IO layer in black, and not on the component layer', async () => {
+                await pick(CLOCK);
+                await placePicked();
+
+                expect((await layer.colors())[0].color).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+                expect(await diagram.layer('component').drawn()).toBeNull();
+            });
+
+            test('is a 2 cell box with its handle a cell out to the east, to start with', async () => {
+                const drawn = size(await drawAlone(CLOCK));
+
+                expectClose(drawn.width, 3 * CELL + 1, 'width');
+                expectClose(drawn.height, 2 * CELL + 2, 'height');
+            });
+
+            test('stays the same size whatever its clock speed', async () => {
+                // it places the component in an empty diagram twice
+                test.slow();
+                const five = await drawAlone(CLOCK);
+                const fast = await drawAlone(CLOCK, () => setNumber('Clock Speed', 500));
+
+                expect(size(fast)).toEqual(size(five));
+                // the speed is written in the box: more digits draw more
+                expect(fast.count).toBeGreaterThan(five.count);
+            });
+
+            test('moves its handle to the side it faces and keeps its box as it is', async () => {
+                // it places the component in an empty diagram several times
+                test.slow();
+                const east = size(await drawAlone(CLOCK));
+                const west = size(await drawAlone(CLOCK, () => choose('Orientation', 'West')));
+                const south = size(await drawAlone(CLOCK, () => choose('Orientation', 'South')));
+                const north = size(await drawAlone(CLOCK, () => choose('Orientation', 'North')));
+
+                expectClose(west.width, east.width, 'west width');
+                expectClose(west.height, east.height, 'west height');
+                // the handle is out of the top or bottom: a cell narrower, and a cell taller
+                for (const [name, turned] of [['south', south], ['north', north]] as const) {
+                    expectClose(turned.width, east.width - CELL + 1, `${name} width`);
+                    expectClose(turned.height, east.height + CELL - 1, `${name} height`);
+                }
             });
         });
     });

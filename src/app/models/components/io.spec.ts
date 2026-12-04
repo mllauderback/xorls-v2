@@ -540,3 +540,155 @@ describe('SevenSegmentDisplay', () => {
         });
     });
 });
+
+describe('Clock', () => {
+    function clock(changes: [Parameters<io.Clock['updateProperty']>[0], Parameters<io.Clock['updateProperty']>[1]][] = []) {
+        const component = new io.Clock({ ...position });
+        for (const [field, value] of changes) component.updateProperty(field, value);
+        return component;
+    }
+
+    it('should start at 5 Hz, facing east', () => {
+        const component = clock();
+
+        expect(component.properties.get('Clock Speed')?.value).toBe(5);
+        expect(component.properties.get('Bus Width')?.value).toBe(1);
+        expect(component.orientation).toBe(Orientation.east);
+        expect(component.displayedSpeed).toBe('5 Hz');
+    });
+
+    it('should let its clock speed, bus width, orientation and label be edited', () => {
+        const component = clock();
+
+        for (const field of ['Clock Speed', 'Bus Width', 'Orientation', 'Label'] as const) {
+            expect(component.properties.get(field)?.isReadonly, field).toBe(false);
+        }
+        component.updateProperty('Clock Speed', 500);
+        expect(component.properties.get('Clock Speed')?.value).toBe(500);
+        expect(component.displayedSpeed).toBe('500 Hz');
+    });
+
+    it.each([0, 501, 2.5, -5])('should refuse a clock speed of %s', speed => {
+        const component = clock();
+
+        expect(() => component.updateProperty('Clock Speed', speed)).toThrow('Clock Speed must be a whole number from 1 to 500');
+        expect(component.properties.get('Clock Speed')?.value).toBe(5);
+    });
+
+    it('should have one output node and no input nodes', () => {
+        const component = clock();
+
+        expect(component.inodes).toEqual([]);
+        expect(component.onodes).toHaveLength(1);
+        expect(component.onodes[0].properties.get('Bus Width')?.value).toBe(1);
+    });
+
+    it('should make its output node carry as many bits as its bus width, at the end of the handle', () => {
+        const component = clock([['Orientation', Orientation.south], ['Bus Width', 8]]);
+
+        expect(component.onodes).toHaveLength(1);
+        expect(component.onodes[0].properties.get('Bus Width')?.value).toBe(8);
+        expect(component.onodes[0].position).toEqual({ x: 6, y: 13 });
+    });
+
+    it('should keep its box the same size whatever its bus width', () => {
+        expect(record(clock([['Bus Width', 64]])).paths).toEqual(record(clock()).paths);
+    });
+
+    it.each([0, 65, 1.5])('should refuse a bus width of %s', busWidth => {
+        const component = clock();
+
+        expect(() => component.updateProperty('Bus Width', busWidth)).toThrow('Bus Width must be a whole number from 1 to 64');
+        expect(component.onodes[0].properties.get('Bus Width')?.value).toBe(1);
+    });
+
+    describe('drawing', () => {
+        it('should draw a 2 x 2 box', () => {
+            const [box] = record(clock()).paths;
+
+            expect(box).toEqual([{ x: 5, y: 10 }, { x: 7, y: 10 }, { x: 7, y: 12 }, { x: 5, y: 12 }, { x: 5, y: 10 }]);
+        });
+
+        it('should draw a rising edge in the top half of the box: low, up, then high', () => {
+            const [, edge] = record(clock()).paths;
+
+            expect(edge).toEqual([{ x: 5.4, y: 11 }, { x: 6, y: 11 }, { x: 6, y: 10.4 }, { x: 6.6, y: 10.4 }]);
+        });
+
+        it('should write its speed in Hz under the rising edge, never turned, in the colour it strokes in', () => {
+            const [speed] = record(clock([['Clock Speed', 120]]), '#808080').texts;
+
+            expect(speed).toEqual({ text: '120 Hz', at: { x: 6, y: 11.45 }, turn: 0, fill: '#808080' });
+        });
+
+        it.each(ORIENTATIONS)('should keep the box, the edge and the speed where they are facing %s', orientation => {
+            const east = record(clock());
+            const turned = record(clock([['Orientation', orientation]]));
+
+            expect(turned.paths.slice(0, 2)).toEqual(east.paths.slice(0, 2));
+            expect(turned.texts).toEqual(east.texts);
+        });
+
+        it.each([
+            [Orientation.east, [{ x: 7, y: 11 }, { x: 8, y: 11 }]],
+            [Orientation.south, [{ x: 6, y: 12 }, { x: 6, y: 13 }]],
+            [Orientation.west, [{ x: 5, y: 11 }, { x: 4, y: 11 }]],
+            [Orientation.north, [{ x: 6, y: 10 }, { x: 6, y: 9 }]],
+        ])('should draw its handle a cell out of the middle of the side it faces, facing %s', (orientation, handle) => {
+            const { paths } = record(clock([['Orientation', orientation]]));
+
+            expect(paths).toHaveLength(3);
+            expect(paths[2]).toEqual(handle);
+        });
+    });
+
+    describe('output node', () => {
+        it.each([
+            [Orientation.east, { x: 8, y: 11 }],
+            [Orientation.south, { x: 6, y: 13 }],
+            [Orientation.west, { x: 4, y: 11 }],
+            [Orientation.north, { x: 6, y: 9 }],
+        ])('should be at the end of the handle facing %s', (orientation, node) => {
+            const component = clock([['Orientation', orientation]]);
+
+            expect(component.onodes[0].position).toEqual(node);
+            expect(component.outputNodePositions()).toEqual([node]);
+        });
+
+        it('should stay where it is when the clock speed changes', () => {
+            const component = clock();
+
+            component.updateProperty('Clock Speed', 500);
+
+            expect(component.onodes[0].position).toEqual({ x: 8, y: 11 });
+        });
+
+        it('should move with the clock', () => {
+            const component = clock([['Orientation', Orientation.north]]);
+
+            component.position = { x: 20, y: 30 };
+
+            expect(component.onodes[0].position).toEqual({ x: 21, y: 29 });
+        });
+    });
+
+    describe('bounding box', () => {
+        it.each([
+            [Orientation.east, { left: 5, top: 10, width: 3, height: 2 }],
+            [Orientation.south, { left: 5, top: 10, width: 2, height: 3 }],
+            [Orientation.west, { left: 4, top: 10, width: 3, height: 2 }],
+            [Orientation.north, { left: 5, top: 9, width: 2, height: 3 }],
+        ])('should cover the box and the handle facing %s', (orientation, box) => {
+            expect(footprint(clock([['Orientation', orientation]]))).toEqual(box);
+        });
+
+        it('should be selected on its box and its handle, and not past the end of the handle', () => {
+            const component = clock([['Orientation', Orientation.south]]);
+
+            expect(component.isSelected({ x: 6, y: 11 })).toBe(true);
+            expect(component.isSelected({ x: 6, y: 13 })).toBe(true);
+            expect(component.isSelected({ x: 6, y: 13.1 })).toBe(false);
+            expect(component.isSelected({ x: 6, y: 9.9 })).toBe(false);
+        });
+    });
+});

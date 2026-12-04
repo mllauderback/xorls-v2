@@ -16,6 +16,8 @@ import type { PropertyListItem } from '../../../models/Property';
  */
 @Component({
     selector: 'app-selectable-properties-container',
+    // fill the splitter panel it is put in: see the presenter
+    host: { class: 'block w-full h-full' },
     imports: [
         SelectablePropertiesPresenterComponent,
         CommonModule

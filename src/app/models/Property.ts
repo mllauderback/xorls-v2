@@ -44,6 +44,7 @@ const DEFINITIONS = {
     // a seven-segment display's handles are spread along a side 8 cells long, which has room for 8 on grid points
     'Digits': { kind: 'integer', min: 1, max: 8 },
     'Enable': { kind: 'enum', options: Object.values(Enable) },
+    'Clock Speed': { kind: 'integer', min: 1, max: 500 },
     'Orientation': { kind: 'enum', options: Object.values(Orientation) },
     'Input Value': { kind: 'bigint' },
     'Input Format': { kind: 'enum', options: Object.values(IOFormat) },

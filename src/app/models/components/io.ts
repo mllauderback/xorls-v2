@@ -627,3 +627,143 @@ export class SevenSegmentDisplay extends IO {
         return [];
     }
 }
+
+/**
+ * Gives the diagram a clock signal. It is a 2 x 2 box with a rising edge drawn in it and its Clock Speed written under
+ * the edge, and one output handle a cell long out of the middle of the side its orientation names, with the output node
+ * at the handle's end. Like an Input, the box, the edge and the speed stay as they are whichever way the clock faces:
+ * only the handle moves.
+ *
+ * Its Clock Speed is how many times a second its signal rises, in Hz: a whole number from 1 to 500, 5 to start with.
+ * Its Bus Width is how many bits the signal has, like an Input's: 1 to start with, and its output node carries that many.
+ * Emitting the signal is left to the simulation.
+ */
+export class Clock extends IO {
+    static readonly CLOCK_SIZE = 2;
+    static readonly CLOCK_FONT_SIZE = 0.45;
+    static readonly RISING_EDGE: readonly Point[] = [{ x: 0.4, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 0.4 }, { x: 1.6, y: 0.4 }];
+    static readonly CLOCK_SPEED_AT: Point = { x: 1, y: 1.45 };
+
+    readonly type: ComponentType = ComponentType.Clock;
+
+    constructor(position: Point) {
+        super(position, new PropertyRecord({
+            'Orientation': new Property(Orientation.east),
+            'Clock Speed': new Property(5),
+            'Bus Width': new Property(1),
+            'Label': new Property('')
+        }));
+        this.onodes = this.createOutputNodes();
+    }
+
+    /** Changing the Bus Width makes an output node that carries that many bits. */
+    override updateProperty(field: PropertyField, value: PropertyType): void {
+        super.updateProperty(field, value);
+        if (field === 'Bus Width') this.onodes = this.createOutputNodes();
+    }
+
+    /** The clock speed, as it is written in the box: 5 Hz to start with. */
+    get displayedSpeed(): string {
+        return `${this.properties.get('Clock Speed')!.value as number} Hz`;
+    }
+
+    /**
+     * Where the output handle starts, on the middle of the side the clock faces, and ends, a cell out from it, so the
+     * node is on a grid point.
+     */
+    private outputHandle(): { start: Point, end: Point } {
+        const middle = Clock.CLOCK_SIZE / 2;
+        switch (this.orientation) {
+            case Orientation.north:
+                return { start: { x: middle, y: 0 }, end: { x: middle, y: -HANDLE_LENGTH } };
+            case Orientation.south:
+                return { start: { x: middle, y: Clock.CLOCK_SIZE }, end: { x: middle, y: Clock.CLOCK_SIZE + HANDLE_LENGTH } };
+            case Orientation.west:
+                return { start: { x: 0, y: middle }, end: { x: -HANDLE_LENGTH, y: middle } };
+            default:
+                return { start: { x: Clock.CLOCK_SIZE, y: middle }, end: { x: Clock.CLOCK_SIZE + HANDLE_LENGTH, y: middle } };
+        }
+    }
+
+    /** Draws the box, the rising edge, the handle on the side the clock faces and the speed, none of them turned. */
+    override draw(ctx: OffscreenCanvasRenderingContext2D): void {
+        this.drawFacingEast(ctx);
+        this.drawText(ctx);
+    }
+
+    /** The speed always reads left to right. */
+    protected override get textTurn(): number {
+        return 0;
+    }
+
+    /** The clock isn't turned to face its orientation, so a point of its drawing is where it is drawn. */
+    override toDiagram(eastPoint: Point): Point {
+        return { x: eastPoint.x, y: eastPoint.y };
+    }
+
+    /** The box, and the handle on whichever side it comes out of. */
+    override getBoundingBox(): BoundingBox {
+        const { end } = this.outputHandle();
+        const left = Math.min(0, end.x);
+        const top = Math.min(0, end.y);
+        const right = Math.max(Clock.CLOCK_SIZE, end.x);
+        const bottom = Math.max(Clock.CLOCK_SIZE, end.y);
+        return new BoundingBox(right - left, bottom - top, top, left);
+    }
+
+    protected override drawText(ctx: OffscreenCanvasRenderingContext2D): void {
+        const { x, y } = this.position;
+        this.writeText(ctx, this.displayedSpeed, { x: x + Clock.CLOCK_SPEED_AT.x, y: y + Clock.CLOCK_SPEED_AT.y }, Clock.CLOCK_FONT_SIZE);
+    }
+
+    protected drawFacingEast(ctx: OffscreenCanvasRenderingContext2D) {
+        const { x, y } = this.position;
+
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Clock.CLOCK_SIZE, y);
+        ctx.lineTo(x + Clock.CLOCK_SIZE, y + Clock.CLOCK_SIZE);
+        ctx.lineTo(x, y + Clock.CLOCK_SIZE);
+        ctx.closePath();
+
+        const [first, ...rest] = Clock.RISING_EDGE;
+        ctx.moveTo(x + first.x, y + first.y);
+        for (const point of rest) ctx.lineTo(x + point.x, y + point.y);
+
+        const { start, end } = this.outputHandle();
+        ctx.moveTo(x + start.x, y + start.y);
+        ctx.lineTo(x + end.x, y + end.y);
+    }
+
+    /** The box and the handle facing east. getBoundingBox is the footprint for the side the handle is on. */
+    protected eastBoundingBox(): BoundingBox {
+        return new BoundingBox(Clock.CLOCK_SIZE + HANDLE_LENGTH, Clock.CLOCK_SIZE);
+    }
+
+    override createInputNodes(): Node[] {
+        return [];
+    }
+
+    /** One node, carrying as many bits as the Bus Width. */
+    override createOutputNodes(): Node[] {
+        const busWidth = this.properties.get('Bus Width')!.value as number;
+        return this.outputNodePositions().map(position => new Node(position, busWidth));
+    }
+
+    override inputNodePositions(): Point[] {
+        return [];
+    }
+
+    override outputNodePositions(): Point[] {
+        const { x, y } = this.position;
+        return this.getOutputHandlePositions().map(handle => ({ x: x + handle.x, y: y + handle.y }));
+    }
+
+    override getInputHandlePositions(): number[] {
+        return [];
+    }
+
+    /** The end of the one output handle, from the clock's position, on whichever side it comes out of. */
+    override getOutputHandlePositions(): Point[] {
+        return [this.outputHandle().end];
+    }
+}

@@ -38,6 +38,7 @@ export enum ComponentType {
     Input = "Input",
     Output = "Output",
     SevenSeg = "SevenSegmentDisplay",
+    Clock = "Clock",
     Text = "Text"
 }
 

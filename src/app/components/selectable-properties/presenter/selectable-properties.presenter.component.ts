@@ -28,6 +28,8 @@ export interface PropertyChange {
  */
 @Component({
     selector: 'app-selectable-properties-presenter',
+    // fill the panel, so a dropdown near the last property has room to open instead of being cut off
+    host: { class: 'block w-full h-full' },
     imports: [
         FormsModule,
         CheckboxModule,

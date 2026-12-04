@@ -14,7 +14,7 @@ import type { PropertyChange } from './selectable-properties.presenter.component
 import { SelectablePropertiesPresenterComponent } from './selectable-properties.presenter.component';
 import { ComponentType } from '../../../models/components/Component';
 import { AndGate } from '../../../models/components/gates';
-import { Input, Output, SevenSegmentDisplay } from '../../../models/components/io';
+import { Clock, Input, Output, SevenSegmentDisplay } from '../../../models/components/io';
 import { PROPERTY_DEFINITIONS, toOrderedList } from '../../../models/Property';
 import type { PropertyField, PropertyListItem, SerializedPropertyValue } from '../../../models/Property';
 
@@ -80,7 +80,7 @@ describe('SelectablePropertiesComponent', () => {
         expect(labels).toEqual(['Orientation', 'Output Value', 'Output Format', 'Bus Width', 'Label']);
     });
 
-    it('should list the properties of an Output and a seven-segment display', () => {
+    it('should list the properties of an Output, a seven-segment display and a clock', () => {
         show(ComponentType.Output, toOrderedList(new Output({ x: 0, y: 0 }).properties.serialize()));
         let labels = fixture.debugElement.queryAll(By.css('.property label')).map(l => l.nativeElement.textContent.trim());
         expect(labels).toEqual(['Orientation', 'Input Value', 'Input Format', 'Bus Width', 'Label']);
@@ -88,6 +88,10 @@ describe('SelectablePropertiesComponent', () => {
         show(ComponentType.SevenSeg, toOrderedList(new SevenSegmentDisplay({ x: 0, y: 0 }).properties.serialize()));
         labels = fixture.debugElement.queryAll(By.css('.property label')).map(l => l.nativeElement.textContent.trim());
         expect(labels).toEqual(['Digits', 'Enable', 'Orientation', 'Input Value', 'Input Format', 'Bus Width', 'Label']);
+
+        show(ComponentType.Clock, toOrderedList(new Clock({ x: 0, y: 0 }).properties.serialize()));
+        labels = fixture.debugElement.queryAll(By.css('.property label')).map(l => l.nativeElement.textContent.trim());
+        expect(labels).toEqual(['Clock Speed', 'Orientation', 'Bus Width', 'Label']);
     });
 
     it('should pick the editor that fits each kind of property', () => {

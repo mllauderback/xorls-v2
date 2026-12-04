@@ -42,6 +42,7 @@ describe('PROPERTY_DEFINITIONS', () => {
             'Number of Inputs',
             'Digits',
             'Enable',
+            'Clock Speed',
             'Orientation',
             'Input Value',
             'Input Format',
@@ -70,6 +71,10 @@ describe('PROPERTY_DEFINITIONS', () => {
 
     it('should allow 1 to 8 digits', () => {
         expect(PROPERTY_DEFINITIONS['Digits']).toEqual({ kind: 'integer', min: 1, max: 8 });
+    });
+
+    it('should allow a clock speed of 1 to 500 Hz', () => {
+        expect(PROPERTY_DEFINITIONS['Clock Speed']).toEqual({ kind: 'integer', min: 1, max: 500 });
     });
 });
 
@@ -193,6 +198,7 @@ describe('describeAcceptedValues', () => {
         ['Orientation', 'one of North, East, South, West'],
         ['Digits', 'a whole number from 1 to 8'],
         ['Enable', 'one of High, Low'],
+        ['Clock Speed', 'a whole number from 1 to 500'],
         ['Label', 'a string'],
     ] as const)('should describe what %s accepts', (field, description) => {
         expect(describeAcceptedValues(field)).toBe(description);
