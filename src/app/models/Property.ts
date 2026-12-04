@@ -5,6 +5,18 @@ export enum Orientation {
     west = 'West'
 }
 
+export enum IOFormat {
+    binary = 'Binary',
+    octal = 'Octal',
+    decimal = 'Decimal',
+    hex = 'Hex'
+}
+
+export enum Enable {
+    high = 'High',
+    low = 'Low'
+}
+
 export type PropertyType = number | string | boolean | bigint;
 
 /** How a property's value is edited, and which values it accepts. */
@@ -29,9 +41,15 @@ export type PropertyDefinition =
  */
 const DEFINITIONS = {
     'Number of Inputs': { kind: 'integer', min: 2, max: 32 },
+    // a seven-segment display's handles are spread along a side 8 cells long, which has room for 8 on grid points
+    'Digits': { kind: 'integer', min: 1, max: 8 },
+    'Enable': { kind: 'enum', options: Object.values(Enable) },
+    'Clock Speed': { kind: 'integer', min: 1, max: 500 },
     'Orientation': { kind: 'enum', options: Object.values(Orientation) },
-    'Output Value': { kind: 'bigint' },
     'Input Value': { kind: 'bigint' },
+    'Input Format': { kind: 'enum', options: Object.values(IOFormat) },
+    'Output Value': { kind: 'bigint' },
+    'Output Format': { kind: 'enum', options: Object.values(IOFormat) },
     'Bus Width': { kind: 'integer', min: 1, max: 64 },
     'Label': { kind: 'text' },
     'Font Size': { kind: 'integer', min: 6, max: 72 },
@@ -59,6 +77,44 @@ export function validatePropertyValue(field: PropertyField, value: PropertyType)
         case 'boolean':
             return typeof value === 'boolean';
     }
+}
+
+export function maxSignalValue(busWidth: number): bigint {
+    return (1n << BigInt(busWidth)) - 1n;
+}
+
+export function fitsBusWidth(value: bigint, busWidth: number): boolean {
+    return value >= 0n && value <= maxSignalValue(busWidth);
+}
+
+const RADIX: Readonly<Record<IOFormat, number>> = {
+    [IOFormat.binary]: 2,
+    [IOFormat.octal]: 8,
+    [IOFormat.decimal]: 10,
+    [IOFormat.hex]: 16,
+};
+
+const BIGINT_PREFIX: Readonly<Record<IOFormat, string>> = {
+    [IOFormat.binary]: '0b',
+    [IOFormat.octal]: '0o',
+    [IOFormat.decimal]: '',
+    [IOFormat.hex]: '0x',
+};
+
+export function formatValue(value: bigint, format: IOFormat): string {
+    return value.toString(RADIX[format] ?? 10).toUpperCase();
+}
+
+export function fitTypedValue(typed: string, format: IOFormat, max: bigint | null): { value: bigint, text: string } | null {
+    const radix = RADIX[format] ?? 10;
+    const digits = '0123456789ABCDEF'.slice(0, radix);
+    const text = [...typed.toUpperCase()]
+        .filter(c => /[0-9A-Z]/.test(c))
+        .map(c => digits.includes(c) ? c : digits[radix - 1])
+        .join('');
+    if (text === '') return null;
+    const value = BigInt((BIGINT_PREFIX[format] ?? '') + text);
+    return max !== null && value > max ? { value: max, text: formatValue(max, format) } : { value, text };
 }
 
 /** Says which values a field accepts, for error messages, e.g. "a whole number from 2 to 32". */

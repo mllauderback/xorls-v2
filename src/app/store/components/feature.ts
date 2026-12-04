@@ -21,7 +21,8 @@ export const initialComponentsState: PaletteComponentsState = {
         [PaletteComponentCategories.io]: [
             { type: ComponentType.Input, selected: false },
             { type: ComponentType.Output, selected: false },
-            { type: ComponentType.SevenSeg, selected: false }
+            { type: ComponentType.SevenSeg, selected: false },
+            { type: ComponentType.Clock, selected: false }
         ],
         [PaletteComponentCategories.decorations]: [
             { type: ComponentType.Text, selected: false }

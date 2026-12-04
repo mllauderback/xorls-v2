@@ -155,6 +155,19 @@
 
         <path id="io7s_ihandle4" d="M 12,36.9 H 7.25" />
         }
+        @case (componentTypes.Clock) {
+        <path id="clk_body" d="m 5.25,7.75 h 32.5 v 32.5 h -32.5 z" />
+
+        <path id="clk_edge" d="M 12.5,25 H 21.5 V 15.5 h 9" />
+
+        <text id="clk_text"
+            style="font-style: normal; font-variant: normal; font-weight: normal; font-stretch: normal; font-size: 11px; font-family: monospace; text-anchor: middle; fill: currentColor; fill-opacity: 1; stroke-width: 0.75"
+            x="21.5" y="36">
+            <tspan x="21.5" y="36">Hz</tspan>
+        </text>
+
+        <path id="clk_ohandle" d="m 37.75,24 h 5" />
+        }
 
         <!-- Decorations -->
         @case (componentTypes.Text) {
