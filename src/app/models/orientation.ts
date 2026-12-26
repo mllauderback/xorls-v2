@@ -22,16 +22,25 @@ export interface Box {
     height: number;
 }
 
+type Turn = Pick<Affine, 'a' | 'b' | 'c' | 'd'>;
+
 /**
- * How each orientation turns a point around the middle of the box, as the a, b, c and d of an Affine. Every component is
- * drawn facing east. South and north turn it a quarter clockwise and anticlockwise, so its output faces down or up.
- * West mirrors it left to right rather than turning it half around, so its inputs keep their order from top to bottom.
+ * How each orientation turns a point of a component around the middle of its box, as the a, b, c and d of an Affine.
+ * Every component is drawn facing east. South and north turn it a quarter clockwise and anticlockwise, so its output
+ * faces down or up. West mirrors it left to right rather than turning it half around, so its inputs keep their order
+ * from top to bottom.
  */
-const TURNS: Readonly<Record<Orientation, Pick<Affine, 'a' | 'b' | 'c' | 'd'>>> = {
+const MIRROR_TURNS: Readonly<Record<Orientation, Turn>> = {
     [Orientation.east]: { a: 1, b: 0, c: 0, d: 1 },
     [Orientation.south]: { a: 0, b: 1, c: -1, d: 0 },
     [Orientation.west]: { a: -1, b: 0, c: 0, d: 1 },
     [Orientation.north]: { a: 0, b: -1, c: 1, d: 0 },
+};
+
+/** The same for text, which is turned half around facing west, so it is upside down: mirrored text can't be read. */
+const TURNS: Readonly<Record<Orientation, Turn>> = {
+    ...MIRROR_TURNS,
+    [Orientation.west]: { a: -1, b: 0, c: 0, d: -1 },
 };
 
 /**
@@ -43,18 +52,23 @@ const TURNS: Readonly<Record<Orientation, Pick<Affine, 'a' | 'b' | 'c' | 'd'>>> 
  *
  * @param orientation Which way the component faces
  * @param box The component's box when it faces east, in diagram coordinates
+ * @param mirror If the element should mirror on the y axis to stay upright, or fully rotate upside-down.
  * @returns The transform that takes a point of the component facing east to where it is facing this way, and the box
  * it then covers
  */
-export function orient(orientation: Orientation, box: Box): { transform: Affine, box: Box } {
-    const { a, b, c, d } = TURNS[orientation] ?? TURNS[Orientation.east];
+export function orient(orientation: Orientation, box: Box, mirror = true): { transform: Affine, box: Box } {
+    if (mirror) return turnBox(MIRROR_TURNS[orientation] ?? MIRROR_TURNS[Orientation.east], box, Math.floor);
+    else return turnBox(TURNS[orientation] ?? TURNS[Orientation.east], box, move => move);
+}
+
+/** @param round Rounds how far the box's corner moves when the box turns around its middle */
+function turnBox({ a, b, c, d }: Turn, box: Box, round: (move: number) => number): { transform: Affine, box: Box } {
     const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     const width = Math.abs(a) * box.width + Math.abs(c) * box.height;
     const height = Math.abs(b) * box.width + Math.abs(d) * box.height;
-    // turned around its middle, the box's corner moves by half the difference in size: a whole number of cells, or
-    // a half that is dropped up and to the left
-    const left = box.left + Math.floor((box.width - width) / 2);
-    const top = box.top + Math.floor((box.height - height) / 2);
+    // turned around its middle, the box's corner moves by half the difference in size
+    const left = box.left + round((box.width - width) / 2);
+    const top = box.top + round((box.height - height) / 2);
     const shift = { x: left - (middle.x - width / 2), y: top - (middle.y - height / 2) };
     return {
         transform: {

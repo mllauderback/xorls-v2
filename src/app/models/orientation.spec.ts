@@ -54,3 +54,23 @@ describe('orient', () => {
         }
     });
 });
+
+describe('orientText', () => {
+    const textBox = { left: 1, top: 2, width: 3.5, height: 1 };
+
+    it.each([
+        // which way, the box it then covers, where the top-left corner goes
+        [Orientation.east, textBox, { x: 1, y: 2 }],
+        [Orientation.south, { left: 2.25, top: 0.75, width: 1, height: 3.5 }, { x: 3.25, y: 0.75 }],
+        [Orientation.west, textBox, { x: 4.5, y: 3 }],
+        [Orientation.north, { left: 2.25, top: 0.75, width: 1, height: 3.5 }, { x: 2.25, y: 4.25 }],
+    ])('should turn text to face %s exactly around its middle, without mirroring it', (orientation, box, corner) => {
+        const turned = orient(orientation, textBox, false);
+
+        expect(turned.box).toEqual(box);
+        expect(applyTransform(turned.transform, { x: 1, y: 2 })).toEqual(corner);
+        expect(applyTransform(turned.transform, { x: 2.75, y: 2.5 })).toEqual({ x: 2.75, y: 2.5 });
+        const { a, b, c, d } = turned.transform;
+        expect(a * d - b * c).toBe(1);
+    });
+});

@@ -38,8 +38,8 @@ export interface Drawing {
     points: Point[];
     /** Each subpath, from its moveTo, with the points it went through, closed back to its first point by closePath. */
     paths: Point[][];
-    /** Each text, where its middle is, how far it is turned and the colour it is filled in. */
-    texts: { text: string, at: Point, turn: number, fill: string }[];
+    /** Each text, the point it is written at, how far it is turned, whether it is mirrored, how much it is scaled, its font, how it lies on the point, and its colour. */
+    texts: { text: string, at: Point, turn: number, mirrored: boolean, scale: number, font: string, align: string, baseline: string, fill: string }[];
     /** Each shape filled as a Path2D of its own, with the points of its outline, and the colour it is filled in. */
     shapes: { points: Point[], fill: string }[];
 }
@@ -113,8 +113,11 @@ export function recordDrawing(
             }
         },
         fillText(text: string, x: number, y: number) {
-            const [a, b] = matrix;
-            drawing.texts.push({ text, at: toDiagram(x, y), turn: Math.atan2(b, a), fill: ctx.fillStyle });
+            const [a, b, c, d] = matrix;
+            drawing.texts.push({
+                text, at: toDiagram(x, y), turn: Math.atan2(b, a), mirrored: a * d - b * c < 0, scale: Math.hypot(a, b),
+                font: ctx.font, align: ctx.textAlign, baseline: ctx.textBaseline, fill: ctx.fillStyle,
+            });
         },
         fill(filled: Path2D) {
             for (const points of (filled as unknown as RecordingPath2D).subpaths) {
@@ -126,8 +129,27 @@ export function recordDrawing(
     return drawing;
 }
 
+/**
+ * Stands in for a canvas's measureText, with a made-up font: each character is 0.6 of the font size wide, and what is
+ * drawn starts 0.1 of it in from the left and ends 0.1 before the right, 0.7 above the baseline and 0.2 below it.
+ */
+function measureMockText(text: string, font: string) {
+    const size = text === '' ? 0 : parseFloat(font);
+    return {
+        width: 0.6 * size * text.length,
+        actualBoundingBoxLeft: -0.1 * size,
+        actualBoundingBoxRight: (0.6 * text.length - 0.1) * size,
+        actualBoundingBoxAscent: 0.7 * size,
+        actualBoundingBoxDescent: 0.2 * size,
+    };
+}
+
 export function buildMockCanvasContext() {
     return {
+        font: '',
+        measureText(this: { font: string }, text: string) {
+            return measureMockText(text, this.font);
+        },
         scale: vi.fn(),
         setTransform: vi.fn(),
         resetTransform: vi.fn(),

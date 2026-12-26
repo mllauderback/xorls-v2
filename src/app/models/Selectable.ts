@@ -3,8 +3,8 @@ import { describeAcceptedValues, validatePropertyValue, type PropertyField, type
 
 /**
  * The size of a selectable's footprint, and where it is relative to the owner's `position`. The box covers everything
- * the owner draws. It is whole grid cells, so a footprint placed on a grid point has its pins on grid points: a gate's
- * footprint can reach half a cell past its back, to the next whole cell.
+ * the owner draws. A component's is whole grid cells, so a footprint placed on a grid point has its pins on grid points: a gate's
+ * footprint can reach half a cell past its back, to the next whole cell. Text has no pins, so its box can be any size.
  *
  * The box's top-left corner is `left` and `top` from the owner's position: usually 0, and negative when the owner draws
  * above or left of its position, like a gate whose back grows above its body or a gate that faces another way. The
