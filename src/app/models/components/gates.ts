@@ -1,6 +1,6 @@
 import type { DrawState } from "../Drawable";
 import { arcFromEndPoints } from "../drawing-helpers";
-import { applyTransform, isIdentity, orient } from "../orientation";
+import { type Affine, type Box, applyTransform, isIdentity, orient } from "../orientation";
 import type { Point } from "../Point";
 import { Property, Orientation, PropertyRecord } from "../Property";
 import { BoundingBox } from "../Selectable";
@@ -60,8 +60,7 @@ export abstract class Gate extends Component {
 
     /** The gate's footprint facing its orientation. */
     override getBoundingBox(): BoundingBox {
-        const { box } = this.oriented();
-        return new BoundingBox(box.width, box.height, box.top - this.position.y, box.left - this.position.x);
+        return BoundingBox.covering(this.oriented().box, this.position);
     }
 
     /**
@@ -73,7 +72,7 @@ export abstract class Gate extends Component {
     }
 
     /** The transform from facing east to facing the gate's orientation, and the box the gate then covers. */
-    protected oriented() {
+    protected oriented(): { transform: Affine, box: Box } {
         const box = this.eastBoundingBox();
         return orient(this.orientation, {
             left: this.position.x + box.left,

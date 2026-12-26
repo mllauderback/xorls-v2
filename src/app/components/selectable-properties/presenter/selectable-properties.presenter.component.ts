@@ -24,7 +24,7 @@ export interface PropertyChange {
  * one of a list of options. Readonly properties are shown disabled.
  *
  * It keeps no values of its own: an edit goes out as propertyChange, and the new value comes back in through
- * properties. A text field reports its value when it loses focus or Enter is pressed, rather than on every keystroke.
+ * properties. A text field reports its value as it is typed in, so the diagram shows the text being typed.
  */
 @Component({
     selector: 'app-selectable-properties-presenter',
@@ -141,8 +141,8 @@ export class SelectablePropertiesPresenterComponent {
         this.emit(property, value);
     }
 
-    /** A text field lost focus or Enter was pressed in it. */
-    protected onTextCommit(property: PropertyListItem, value: string) {
+    /** A text field was typed in, pasted into or cleared. */
+    protected onTextInput(property: PropertyListItem, value: string) {
         this.emit(property, value);
     }
 

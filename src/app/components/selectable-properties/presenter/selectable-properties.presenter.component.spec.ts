@@ -126,22 +126,24 @@ describe('SelectablePropertiesComponent', () => {
     });
 
     describe('edits', () => {
-        it('should report a text field when it loses focus or Enter is pressed', () => {
+        it('should report a text field each time it is typed in, and when it is cleared', () => {
             show(ComponentType.Input, [label]);
             const input: HTMLInputElement = row('property-label').query(By.css('input')).nativeElement;
 
-            input.value = 'reset';
-            input.dispatchEvent(new Event('blur'));
-            input.value = 'reset2';
-            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+            for (const typed of ['r', 're', '']) {
+                input.value = typed;
+                input.dispatchEvent(new Event('input'));
+            }
 
-            expect(changes).toEqual([{ field: 'Label', value: 'reset' }, { field: 'Label', value: 'reset2' }]);
+            expect(changes).toEqual([{ field: 'Label', value: 'r' }, { field: 'Label', value: 're' }, { field: 'Label', value: '' }]);
         });
 
-        it('should not report a text field that did not change', () => {
+        it('should not report a text field again when it loses focus or Enter is pressed', () => {
             show(ComponentType.Input, [label]);
+            const input: HTMLInputElement = row('property-label').query(By.css('input')).nativeElement;
 
-            row('property-label').query(By.css('input')).nativeElement.dispatchEvent(new Event('blur'));
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+            input.dispatchEvent(new Event('blur'));
 
             expect(changes).toEqual([]);
         });
