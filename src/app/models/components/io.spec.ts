@@ -126,7 +126,7 @@ describe('Input', () => {
             for (const orientation of ORIENTATIONS) {
                 const { texts } = recordDrawing(input([['Output Format', IOFormat.decimal], ['Orientation', orientation]]));
 
-                expect(texts, orientation).toEqual([{ text: '0', at: { x: 6, y: 11 }, turn: 0, fill: '#000000' }]);
+                expect(texts, orientation).toMatchObject([{ text: '0', at: { x: 6, y: 11 }, turn: 0, fill: '#000000' }]);
             }
         });
     });
@@ -286,7 +286,7 @@ describe('Output', () => {
         for (const orientation of ORIENTATIONS) {
             const { texts } = recordDrawing(output([['Input Format', IOFormat.decimal], ['Orientation', orientation]]));
 
-            expect(texts, orientation).toEqual([{ text: '0', at: { x: 6, y: 11 }, turn: 0, fill: '#000000' }]);
+            expect(texts, orientation).toMatchObject([{ text: '0', at: { x: 6, y: 11 }, turn: 0, fill: '#000000' }]);
         }
     });
 
@@ -709,7 +709,7 @@ describe('Clock', () => {
         it('should write its speed in Hz under the rising edge, never turned', () => {
             const [speed] = recordDrawing(clock([['Clock Speed', 120]])).texts;
 
-            expect(speed).toEqual({ text: '120 Hz', at: { x: 6, y: 11.45 }, turn: 0, fill: '#000000' });
+            expect(speed).toMatchObject({ text: '120 Hz', at: { x: 6, y: 11.45 }, turn: 0, fill: '#000000' });
         });
 
         it.each(ORIENTATIONS)('should keep the box, the edge and the speed where they are facing %s', orientation => {

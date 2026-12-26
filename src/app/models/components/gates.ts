@@ -60,8 +60,7 @@ export abstract class Gate extends Component {
 
     /** The gate's footprint facing its orientation. */
     override getBoundingBox(): BoundingBox {
-        const { box } = this.oriented();
-        return new BoundingBox(box.width, box.height, box.top - this.position.y, box.left - this.position.x);
+        return BoundingBox.covering(this.oriented().box, this.position);
     }
 
     /**

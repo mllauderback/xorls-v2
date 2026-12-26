@@ -7,7 +7,7 @@ import { settle } from './support/draw-helpers';
 import { SettingsPanel } from './support/settings-panel';
 import { Sidebar } from './support/sidebar';
 import { addTextField } from './support/text-field';
-import { CATEGORIES, ComponentPalette } from './support/component-palette';
+import { CATEGORIES, ComponentPalette, type Facing } from './support/component-palette';
 import { test } from './support/test';
 
 /** The component layers stroke gates with lines this many pixels wide, at the default grid spacing. */
@@ -284,18 +284,14 @@ test.describe('Diagram workspace', () => {
         /** Picks a gate and sets its properties in the panel, so its ghost is ready to follow the mouse. */
         async function pickWith(type: string, { inputs, orientation }: { inputs?: number, orientation?: Facing }) {
             await diagram.pickPaletteComponent(type);
-            if (inputs !== undefined) await diagram.palette.setNumberOfInputs(inputs);
-            if (orientation) await diagram.palette.setOrientation(orientation);
+            if (inputs !== undefined) await diagram.palette.setField('Number of Inputs', inputs);
+            if (orientation) await diagram.palette.choose('Orientation', orientation);
         }
 
         /** Places a gate with these properties in the middle of the workspace and returns what the component layer draws. */
         async function placeWith(type: string, properties: { inputs?: number, orientation?: Facing }): Promise<Drawn> {
             await pickWith(type, properties);
-            // come in from the side, so the ghost is shown before the click
-            await diagram.moveFromCenterTo({ x: -30, y: -30 });
-            await diagram.clickFromCenterAt({ x: 0, y: 0 });
-            await expect.poll(async () => (await components.drawn())?.count ?? 0).toBeGreaterThan(0);
-            return (await components.drawn())!;
+            return diagram.drawPicked(components);
         }
 
         test.describe('with a back grown for more inputs', () => {

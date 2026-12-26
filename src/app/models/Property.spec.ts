@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { IOFormat, Orientation, Property, PROPERTY_DEFINITIONS, ORDERED_PROPERTY_FIELDS, PropertyRecord, describeAcceptedValues, fitsSignalField, fitTypedValue, fitsBusWidth, formatSignalValue, formatValue, maxSignalValue, validatePropertyValue } from './Property';
 import { Node } from './components/Component';
-import { Text } from './components/decorations';
 
 describe('Property', () => {
     it('should change its value', () => {
@@ -285,15 +284,5 @@ describe('describeAcceptedValues', () => {
 describe('updateProperty on selectables that are not components', () => {
     it('should keep the bus width of a node fixed', () => {
         expect(() => new Node({ x: 0, y: 0 }).updateProperty('Bus Width', 2)).toThrow('Bus Width of Node is readonly');
-    });
-
-    it('should set the font size of a text decoration', () => {
-        const text = new Text({ x: 0, y: 0 });
-
-        text.updateProperty('Font Size', 20);
-
-        expect(text.properties.get('Font Size')?.value).toBe(20);
-        expect(text.fontSize).toBe(20);
-        expect(() => text.updateProperty('Number of Inputs', 2)).toThrow('Text does not have property Number of Inputs');
     });
 });

@@ -1,10 +1,11 @@
 import type { Point } from "./Point";
+import type { Box } from "./orientation";
 import { describeAcceptedValues, validatePropertyValue, type PropertyField, type PropertyRecord, type PropertyType, type ReadonlyPropertyRecord } from "./Property";
 
 /**
  * The size of a selectable's footprint, and where it is relative to the owner's `position`. The box covers everything
- * the owner draws. It is whole grid cells, so a footprint placed on a grid point has its pins on grid points: a gate's
- * footprint can reach half a cell past its back, to the next whole cell.
+ * the owner draws. A component's is whole grid cells, so a footprint placed on a grid point has its pins on grid points: a gate's
+ * footprint can reach half a cell past its back, to the next whole cell. Text has no pins, so its box can be any size.
  *
  * The box's top-left corner is `left` and `top` from the owner's position: usually 0, and negative when the owner draws
  * above or left of its position, like a gate whose back grows above its body or a gate that faces another way. The
@@ -28,6 +29,11 @@ export class BoundingBox {
         this._height = height;
         this._top = top;
         this._left = left;
+    }
+
+    /** The bounding box of an owner at a position that covers a box in diagram coordinates. */
+    static covering(box: Box, position: Point): BoundingBox {
+        return new BoundingBox(box.width, box.height, box.top - position.y, box.left - position.x);
     }
 
     /** Where the box's top is, relative to the owner's position y: 0, or negative when the box reaches above it. */
