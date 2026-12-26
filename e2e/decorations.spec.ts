@@ -1,8 +1,6 @@
-import type { Page } from '@playwright/test';
-import type { CanvasLayer, Drawn } from './support/canvas-layer';
+import type { CanvasLayer } from './support/canvas-layer';
 import type { ComponentPalette } from './support/component-palette';
 import { DEFAULT_GRID_SPACING as CELL, DiagramWorkspace } from './support/diagram-workspace';
-import { settle } from './support/draw-helpers';
 import { expect } from './support/draw-matchers';
 import { test } from './support/test';
 
@@ -14,10 +12,8 @@ test.describe('Text decoration', () => {
     let diagram: DiagramWorkspace;
     let palette: ComponentPalette;
     let layer: CanvasLayer;
-    let page: Page;
 
-    test.beforeEach(async ({ page: p }) => {
-        page = p;
+    test.beforeEach(async ({ page }) => {
         diagram = new DiagramWorkspace(page);
         palette = diagram.palette;
         layer = diagram.layer('component');
@@ -27,27 +23,6 @@ test.describe('Text decoration', () => {
     async function pick(): Promise<void> {
         await diagram.pickPaletteComponent('Text', 'Decorations');
         await expect(palette.propertiesPanel).toContainText('Text Properties');
-    }
-
-    /** Types into a field in the properties panel and presses Enter. */
-    async function set(field: 'Label' | 'Font Size', value: string): Promise<void> {
-        const input = palette.property(field).locator('input');
-        await input.fill(value);
-        await input.press('Enter');
-        await expect(input).toHaveValue(value);
-        await settle(page);
-    }
-
-    /** Places the picked text in the middle of the workspace, and waits for it to be drawn. */
-    async function placePicked(): Promise<Drawn> {
-        // come in from the side, so the ghost is shown before the click
-        await diagram.moveFromCenterTo({ x: -30, y: -30 });
-        await diagram.clickFromCenterAt();
-        await page.keyboard.press('Escape');
-        await expect(palette.checkedCheckboxes).toHaveCount(0);
-        await expect.poll(() => layer.drawn()).not.toBeNull();
-        await settle(page);
-        return (await layer.drawn())!;
     }
 
     test('shows its orientation, label and font size, and no logic properties', async () => {
@@ -60,7 +35,7 @@ test.describe('Text decoration', () => {
 
     test('writes its label in black on the component layer', async () => {
         await pick();
-        const drawn = await placePicked();
+        const drawn = await diagram.drawPicked(layer);
 
         const { r, g, b } = drawn.color;
         expect({ r, g, b }).toEqual({ r: 0, g: 0, b: 0 });
@@ -92,9 +67,9 @@ test.describe('Text decoration', () => {
 
     test('grows with its font size', async () => {
         await pick();
-        await set('Label', 'HHHH');
-        await set('Font Size', '40');
-        const drawn = await placePicked();
+        await palette.setField('Label', 'HHHH');
+        await palette.setField('Font Size', 40);
+        const drawn = await diagram.drawPicked(layer);
 
         // 4 characters of 0.6 x 40 pixels, without the space at either side of the first and last
         const width = drawn.right - drawn.left + 1;
@@ -113,10 +88,10 @@ test.describe('Text decoration', () => {
     ] as const) {
         test(`turns without being mirrored to face ${orientation}`, async () => {
             await pick();
-            await set('Label', 'L');
-            await set('Font Size', '72');
-            if (orientation !== 'East') await palette.setOrientation(orientation);
-            const { left, top, right, bottom } = await placePicked();
+            await palette.setField('Label', 'L');
+            await palette.setField('Font Size', 72);
+            await palette.choose('Orientation', orientation);
+            const { left, top, right, bottom } = await diagram.drawPicked(layer);
 
             const { columns, rows } = await layer.profile({ left, top, width: right - left + 1, height: bottom - top + 1 }, 128);
             /** The drawn pixels in the outer rows or columns of each side: the strokes of the L are at least 4 pixels thick. */

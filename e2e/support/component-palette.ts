@@ -1,6 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { settle } from './draw-helpers';
 import { Sidebar } from './sidebar';
+
+/** The ways a component can face. Mirrors Orientation. */
+export type Facing = 'North' | 'East' | 'South' | 'West';
 
 /** The palette categories, in the order the palette shows them. Mirrors PaletteComponentCategories. */
 export const CATEGORIES = ['Gates', 'I/O', 'Decorations'] as const;
@@ -125,20 +129,30 @@ export class ComponentPalette {
         return this.propertiesPanel.getByTestId(`property-${field.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
     }
 
-    /** Types a number of inputs into the properties panel, and waits until the panel shows it. */
-    async setNumberOfInputs(inputs: number): Promise<void> {
-        const input = this.property('Number of Inputs').locator('input');
-        await input.fill(String(inputs));
+    /**
+     * Types into a text or number field in the properties panel, presses Enter and waits until it shows what it holds.
+     *
+     * @param shown What the field shows then, when it isn't what was typed: a number out of range is brought into it
+     */
+    async setField(field: string, value: string | number, shown = value): Promise<void> {
+        const input = this.property(field).locator('input');
+        await input.fill(String(value));
         await input.press('Enter');
-        await expect(input).toHaveValue(String(inputs));
+        await expect(input).toHaveValue(String(shown));
+        // the field shows what was typed at once: let the panel take the new value before the next edit reads it
+        await settle(this.page);
     }
 
-    /** Picks which way the component faces in the properties panel, and waits until the panel shows it. */
-    async setOrientation(orientation: 'North' | 'East' | 'South' | 'West'): Promise<void> {
-        const select = this.property('Orientation').locator('p-select');
-        await select.click();
-        await this.page.getByRole('option', { name: orientation, exact: true }).click();
-        await expect(select).toContainText(orientation);
+    /** Picks an option of a dropdown in the properties panel, and waits until the dropdown is closed and shows it. */
+    async choose(field: string, option: string): Promise<void> {
+        const select = this.property(field).locator('p-select');
+        const options = this.page.getByRole('option');
+        await expect(async () => {
+            if (await options.count() === 0) await select.click();
+            await options.getByText(option, { exact: true }).click({ timeout: 1000 });
+            await expect(select.getByRole('combobox')).toHaveText(option, { timeout: 1000 });
+        }).toPass();
+        await expect(options).toHaveCount(0);
     }
 
     /** The type of every checked component, in palette order. */

@@ -55,7 +55,7 @@ describe('orient', () => {
     });
 });
 
-describe('orientText', () => {
+describe('orient without mirroring, for text', () => {
     const textBox = { left: 1, top: 2, width: 3.5, height: 1 };
 
     it.each([
@@ -64,7 +64,7 @@ describe('orientText', () => {
         [Orientation.south, { left: 2.25, top: 0.75, width: 1, height: 3.5 }, { x: 3.25, y: 0.75 }],
         [Orientation.west, textBox, { x: 4.5, y: 3 }],
         [Orientation.north, { left: 2.25, top: 0.75, width: 1, height: 3.5 }, { x: 2.25, y: 4.25 }],
-    ])('should turn text to face %s exactly around its middle, without mirroring it', (orientation, box, corner) => {
+    ])('should turn to face %s exactly around the middle, upside down facing west', (orientation, box, corner) => {
         const turned = orient(orientation, textBox, false);
 
         expect(turned.box).toEqual(box);

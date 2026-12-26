@@ -1,4 +1,5 @@
 import type { Point } from "./Point";
+import type { Box } from "./orientation";
 import { describeAcceptedValues, validatePropertyValue, type PropertyField, type PropertyRecord, type PropertyType, type ReadonlyPropertyRecord } from "./Property";
 
 /**
@@ -28,6 +29,11 @@ export class BoundingBox {
         this._height = height;
         this._top = top;
         this._left = left;
+    }
+
+    /** The bounding box of an owner at a position that covers a box in diagram coordinates. */
+    static covering(box: Box, position: Point): BoundingBox {
+        return new BoundingBox(box.width, box.height, box.top - position.y, box.left - position.x);
     }
 
     /** Where the box's top is, relative to the owner's position y: 0, or negative when the box reaches above it. */

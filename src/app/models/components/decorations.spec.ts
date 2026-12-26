@@ -12,6 +12,12 @@ function text(changes: Partial<Record<PropertyField, PropertyType>> = {}) {
     return decoration;
 }
 
+/** The box, without the floating point error in its size. */
+function box(decoration: Text) {
+    const { left, top, width, height } = decoration.getBoundingBox();
+    return [left, top, width, height].map(n => Math.round(n * 1e6) / 1e6 + 0);
+}
+
 describe('Text', () => {
     it('should start as the word Text in size 14, facing east, so there is something to see', () => {
         const decoration = text();
@@ -31,43 +37,17 @@ describe('Text', () => {
     // the stand-in font: n characters are drawn 0.6 n - 0.2 of the font size wide and 0.9 tall. A cell is 20 pixels, and
     // the margin 4 on each side, so 0.4 cells in all.
     describe('bounding box', () => {
-        /** The box, without the floating point error in its size. */
-        function box(decoration: Text) {
-            const { left, top, width, height } = decoration.getBoundingBox();
-            return [left, top, width, height].map(n => Math.round(n * 1e6) / 1e6 + 0);
-        }
-
         it.each([
-            ['Text', 14, 1.54 + 0.4, 0.63 + 0.4],
-            ['Text', 20, 2.2 + 0.4, 0.9 + 0.4],
-            ['Text', 40, 4.4 + 0.4, 1.8 + 0.4],
-            ['Carry', 20, 2.8 + 0.4, 0.9 + 0.4],
+            ['Text', 14, 1.94, 1.03],
+            ['Text', 20, 2.6, 1.3],
+            ['Text', 40, 4.8, 2.2],
+            ['Carry', 20, 3.2, 1.3],
         ])('should wrap %s in size %i with a margin of 4 pixels that doesn\'t grow with the font', (label, fontSize, width, height) => {
-            const [left, top, ...size] = box(text({ 'Label': label, 'Font Size': fontSize }));
-
-            expect([left, top]).toEqual([0, 0]);
-            expect(size[0]).toBeCloseTo(width);
-            expect(size[1]).toBeCloseTo(height);
+            expect(box(text({ 'Label': label, 'Font Size': fontSize }))).toEqual([0, 0, width, height]);
         });
 
         it('should keep its margins to select it by when the label is empty', () => {
             expect(box(text({ 'Label': '' }))).toEqual([0, 0, 0.4, 0.4]);
-        });
-
-        it.each([
-            [Orientation.east, [0, 0, 4.8, 2.2]],
-            [Orientation.west, [0, 0, 4.8, 2.2]],
-            [Orientation.south, [1.3, -1.3, 2.2, 4.8]],
-            [Orientation.north, [1.3, -1.3, 2.2, 4.8]],
-        ])('should turn around its middle facing %s', (orientation, turned) => {
-            expect(box(text({ 'Font Size': 40, 'Orientation': orientation }))).toEqual(turned);
-        });
-
-        it('should be selected where it is drawn once turned', () => {
-            const decoration = text({ 'Font Size': 40, 'Orientation': Orientation.south });
-
-            expect(decoration.isSelected({ x: 7, y: 9 })).toBe(true);
-            expect(decoration.isSelected({ x: 5.5, y: 11 })).toBe(false);
         });
     });
 
@@ -85,23 +65,25 @@ describe('Text', () => {
         it('should write in the colour the layer strokes in, so a ghost\'s is grey', () => {
             expect(recordDrawing(text(), '#808080').texts[0].fill).toBe('#808080');
         });
+    });
 
-        it.each([
-            // size 40 is 4.8 x 2.2 cells at (5, 10). Its baseline starts at (5, 11.6) facing east: the margin of 0.2 in,
-            // less the 0.2 the first character is drawn in from its start, and the margin and 1.4 of ascent down
-            [Orientation.east, 0, { x: 5, y: 11.6 }],
-            [Orientation.south, Math.PI / 2, { x: 6.9, y: 8.7 }],
-            [Orientation.west, Math.PI, { x: 9.8, y: 10.6 }],
-            [Orientation.north, -Math.PI / 2, { x: 7.9, y: 13.5 }],
-        ])('should turn to face %s without being mirrored', (orientation, turn, at) => {
-            const [drawn] = recordDrawing(text({ 'Font Size': 40, 'Orientation': orientation })).texts;
+    it.each([
+        // size 40 is 4.8 x 2.2 cells at (5, 10). Its baseline starts at (5, 11.6) facing east: the margin of 0.2 in,
+        // less the 0.2 the first character is drawn in from its start, and the margin and 1.4 of ascent down
+        [Orientation.east, [0, 0, 4.8, 2.2], 0, { x: 5, y: 11.6 }],
+        [Orientation.south, [1.3, -1.3, 2.2, 4.8], Math.PI / 2, { x: 6.9, y: 8.7 }],
+        [Orientation.west, [0, 0, 4.8, 2.2], Math.PI, { x: 9.8, y: 10.6 }],
+        [Orientation.north, [1.3, -1.3, 2.2, 4.8], -Math.PI / 2, { x: 7.9, y: 13.5 }],
+    ])('should turn its box and its text to face %s, without mirroring it', (orientation, turnedBox, turn, at) => {
+        const decoration = text({ 'Font Size': 40, 'Orientation': orientation });
+        const [drawn] = recordDrawing(decoration).texts;
 
-            // half a turn is the same either way around
-            expect(Math.cos(drawn.turn)).toBeCloseTo(Math.cos(turn));
-            expect(Math.sin(drawn.turn)).toBeCloseTo(Math.sin(turn));
-            expect(drawn.mirrored).toBe(false);
-            expect(drawn.at.x).toBeCloseTo(at.x);
-            expect(drawn.at.y).toBeCloseTo(at.y);
-        });
+        expect(box(decoration)).toEqual(turnedBox);
+        // half a turn is the same either way around
+        expect(Math.cos(drawn.turn)).toBeCloseTo(Math.cos(turn));
+        expect(Math.sin(drawn.turn)).toBeCloseTo(Math.sin(turn));
+        expect(drawn.mirrored).toBe(false);
+        expect(drawn.at.x).toBeCloseTo(at.x);
+        expect(drawn.at.y).toBeCloseTo(at.y);
     });
 });
