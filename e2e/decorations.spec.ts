@@ -67,6 +67,29 @@ test.describe('Text decoration', () => {
         expect(await diagram.layer('io').drawn()).toBeNull();
     });
 
+    test('updates the preview in the diagram on each key typed into its label', async () => {
+        await pick();
+        const preview = diagram.layer('activeComponent');
+        await diagram.moveFromCenterTo();
+        await expect.poll(() => preview.drawn()).not.toBeNull();
+        const input = palette.property('Label').locator('input');
+        await input.click();
+        await input.press('End');
+
+        // no Enter and no leaving the field: each key alone widens the text, and typing in the middle keeps the caret
+        for (const [key, label] of [['H', 'TextH'], ['H', 'TextHH'], ['ArrowLeft', 'TextHH'], ['a', 'TextHaH'], ['b', 'TextHabH']]) {
+            const before = (await preview.drawn())!;
+            await input.press(key);
+            await expect(input).toHaveValue(label);
+            if (key === 'ArrowLeft') continue;
+            await expect.poll(async () => (await preview.drawn())!.right).toBeGreaterThan(before.right);
+        }
+        await expect(input).toBeFocused();
+
+        await input.fill('');
+        await expect.poll(() => preview.drawn()).toBeNull();
+    });
+
     test('grows with its font size', async () => {
         await pick();
         await set('Label', 'HHHH');
