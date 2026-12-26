@@ -16,6 +16,9 @@ export interface Size {
     height: number;
 }
 
+/** The ways a component can face. Mirrors Orientation. */
+export type Orientation = 'North' | 'East' | 'South' | 'West';
+
 export type PinDirection = 'horizontal' | 'vertical';
 
 /**

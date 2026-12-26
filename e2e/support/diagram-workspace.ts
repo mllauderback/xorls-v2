@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import type { Layer } from './canvas-layer';
+import type { Drawn, Layer } from './canvas-layer';
 import { CanvasLayer, LAYERS } from './canvas-layer';
 import { ComponentPalette } from './component-palette';
 import type { Size } from './draw-helpers';
@@ -104,12 +104,29 @@ export class DiagramWorkspace {
      */
     async place(offset: Point = { x: 0, y: 0 }, type = 'AndGate'): Promise<void> {
         await this.pickPaletteComponent(type);
+        await this.placePicked(offset);
+    }
+
+    /** Places the picked component at a point relative to the middle of the workspace, then presses Escape. */
+    async placePicked(offset: Point = { x: 0, y: 0 }): Promise<void> {
         // come in from the side, so the ghost is shown before the click
         await this.moveFromCenterTo({ x: offset.x - 30, y: offset.y - 30 });
         await this.clickFromCenterAt(offset);
         await this.page.keyboard.press('Escape');
         await expect(this.palette.checkedCheckboxes).toHaveCount(0);
         await settle(this.page);
+    }
+
+    /**
+     * Places the picked component the way placePicked does, and waits for a layer to draw it.
+     * @returns Everything drawn on the layer: only the component, if it is the first one placed on it
+     */
+    async drawPicked(layer: CanvasLayer, offset: Point = { x: 0, y: 0 }): Promise<Drawn> {
+        const before = (await layer.drawn())?.count ?? 0;
+        await this.placePicked(offset);
+        await expect.poll(async () => (await layer.drawn())?.count ?? 0).toBeGreaterThan(before);
+        await settle(this.page);
+        return (await layer.drawn())!;
     }
 
     /** Drags on the workspace from a point relative to its middle, by dx, dy. With the left button by default. */

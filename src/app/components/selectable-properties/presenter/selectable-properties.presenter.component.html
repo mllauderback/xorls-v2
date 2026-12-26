@@ -20,8 +20,7 @@
             }
             @case ('text') {
             <input pInputText type="text" class="w-full" [id]="inputId(property.field)" [value]="property.value"
-                [disabled]="property.readonly" (blur)="onTextCommit(property, $any($event.target).value)"
-                (keydown.enter)="onTextCommit(property, $any($event.target).value)" />
+                [disabled]="property.readonly" (input)="onTextInput(property, $any($event.target).value)" />
             }
             @case ('enum') {
             <p-select class="w-full" [inputId]="inputId(property.field)" [options]="options(property)"
