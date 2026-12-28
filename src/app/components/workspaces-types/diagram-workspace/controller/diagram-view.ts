@@ -41,7 +41,7 @@ export interface DiagramView {
 
     /**
      * Moves a placed component or decoration from its own layer to the active one, where it is drawn as selected. Only one
-     * is there at a time, so any other goes back first.
+     * is there at a time, so any other goes back first. Activating the one that is already there redraws it.
      */
     activate(placed: Placeable): void;
 

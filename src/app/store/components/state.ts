@@ -42,6 +42,12 @@ export interface SelectableProperties {
     values: SerializedPropertyRecord;
 }
 
+/** A placed component that was selected, with the properties it had at that moment. */
+export interface SelectableSelection {
+    selectable: SelectedSelectable;
+    properties?: SerializedPropertyRecord;
+}
+
 export interface PaletteComponentsState {
     paletteComponents: PaletteComponentRecord;
     /** The palette entry currently waiting to be placed in the workspace, or null once it has been placed/cancelled. */

@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject } from 'rxjs';
 import type { WorkspaceSettingsState, ZoomSettingsState } from '../../../../store/settings/state';
 import { DEFAULT_ZOOM_SETTINGS } from '../../../../store/settings/feature';
-import type { SelectableProperties, SelectedSelectable } from '../../../../store/components/state';
+import type { SelectableProperties, SelectableSelection, SelectedSelectable } from '../../../../store/components/state';
 import { fromSerializedValue, ORDERED_PROPERTY_FIELDS, validatePropertyValue } from '../../../../models/Property';
 import type { SerializedPropertyRecord } from '../../../../models/Property';
 import { RenderService } from '../../../../services/render/render.service';
@@ -39,13 +39,14 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
  * Provide it where the workspace is made, so there is one for each workspace, and call attach() once the view exists.
  * It stops listening when what provides it is destroyed.
  *
- * The properties panel edits the previewed component through the store: the container passes the shown properties
- * in with setSelectableProperties, and the controller keeps the ghost in step with them. When it makes a ghost that
- * the store has no properties for yet, it reports the ghost's own through propertiesLoaded$.
+ * The properties panel edits the previewed or selected component through the store: the container passes the shown
+ * properties in with setSelectableProperties, and the controller keeps the component in step with them. When it makes a
+ * ghost that the store has no properties for yet, it reports the ghost's own through propertiesLoaded$. A placed
+ * component's go out with selectableSelected$ when it is selected.
  *
  * Mouse events arrive outside the Angular zone, because moves and drags fire at display rate and only draw on a
- * canvas. Keys arrive inside it, so selectionCleared$ can lead to a store update. propertiesLoaded$ can emit from
- * either, so whoever acts on it has to make sure it is in the zone.
+ * canvas. Keys arrive inside it. What the controller reports can come from either, so whoever acts on it has to make
+ * sure it is in the zone.
  */
 @Injectable()
 export class DiagramController {
@@ -56,8 +57,14 @@ export class DiagramController {
     /** How scrolling zooms, from the workspace settings: the usable ones, see usableZoomSettings. */
     private zoomSettings: ZoomSettingsState = { ...DEFAULT_ZOOM_SETTINGS };
 
-    /** Emits when the user pressed Esc to deselect a component or cancel a placement, while this workspace is the one shown. */
+    /**
+     * Emits when the user pressed Esc to deselect a component or cancel a placement, or clicked an empty part of the
+     * diagram to deselect a component, while this workspace is the one shown. May emit outside the Angular zone.
+     */
     readonly selectionCleared$ = new Subject<void>();
+
+    /** Emits when the user selected a placed component, with the properties it has then. May emit outside the Angular zone. */
+    readonly selectableSelected$ = new Subject<SelectableSelection>();
 
     /**
      * Emits the properties of a new ghost, when the store doesn't already hold properties for a preview of its kind in
@@ -129,26 +136,34 @@ export class DiagramController {
         // The store hands over a new object for every update. The ghost only changes with the kind of component.
         if (previous === current) return;
 
-        if (current) this.deselect();
         this.discardGhost();
         if (current && this.ensureGhost() && this.lastPointer) this.moveGhostTo(this.lastPointer);
     }
 
-    /** Tells the controller which component that was already placed is selected, or null when none is. */
+    /**
+     * Tells the controller which component that was already placed is selected, or null when none is. When it isn't the
+     * one selected here, that one goes back to its own layer: only one is selected at a time, in all workspaces together.
+     */
     setSelectedSelectable(selectedSelectable: SelectedSelectable | null): void {
         this.selectedSelectable = selectedSelectable;
+        if (!this.selected || (selectedSelectable?.workspaceId === this.workspaceId && selectedSelectable.id === this.selected.id)) return;
+        this.selected = null;
+        this.view!.deactivate();
     }
 
     /**
      * Tells the controller which properties the store shows, or null when none are. When they are the properties of
-     * this workspace's preview, the ghost takes their values and is redrawn.
+     * this workspace's preview or selected component, the ghost or that component takes their values and is redrawn.
      */
     setSelectableProperties(selectableProperties: SelectableProperties | null): void {
         this.selectableProperties = selectableProperties;
         const ghost = this.ghost;
-        const values = this.previewValuesFor(ghost);
-        if (!ghost || !values || !this.applyValues(ghost, values)) return;
-        if (this.view?.isPreviewing(ghost)) this.view.showPreview(ghost);
+        const previewValues = this.previewValuesFor(ghost);
+        if (ghost && previewValues && this.applyValues(ghost, previewValues) && this.view?.isPreviewing(ghost)) this.view.showPreview(ghost);
+
+        const selected = this.selected;
+        const selectedValues = this.selectedValuesFor(selected);
+        if (selected && selectedValues && this.applyValues(selected, selectedValues)) this.view!.activate(selected);
     }
 
     /**
@@ -174,8 +189,7 @@ export class DiagramController {
      * @returns True if there was a selection to clear. Otherwise Esc is left for whatever else wants it.
      */
     private onEscape(): boolean {
-        if (!this.paletteComponent && !this.selectedSelectable && !this.selected) return false;
-        this.deselect();
+        if (!this.paletteComponent && !this.selectedSelectable) return false;
         this.selectionCleared$.next();
         return true;
     }
@@ -216,6 +230,13 @@ export class DiagramController {
     private previewValuesFor(ghost: Placeable | null): SerializedPropertyRecord | null {
         const target = this.selectableProperties?.target;
         if (!ghost || target?.kind !== 'preview' || target.workspaceId !== this.workspaceId || target.type !== ghost.type) return null;
+        return this.selectableProperties!.values;
+    }
+
+    /** The values the store holds for the component selected in this workspace, if it holds any. */
+    private selectedValuesFor(selected: Placeable | null): SerializedPropertyRecord | null {
+        const target = this.selectableProperties?.target;
+        if (!selected || target?.kind !== 'selected' || target.workspaceId !== this.workspaceId || target.id !== selected.id) return null;
         return this.selectableProperties!.values;
     }
 
@@ -297,28 +318,27 @@ export class DiagramController {
     }
 
     /**
-     * Selects the placed component or decoration under the pointer, which moves it to the active layer. Whatever was
-     * selected before is deselected, also when there is nothing under the pointer.
+     * Selects the placed component or decoration under the pointer, which moves it to the active layer, and reports it.
+     * With nothing under the pointer, reports the selection cleared if there is one, in this workspace or another. What
+     * was selected before is deselected once the store says so: see setSelectedSelectable.
      * @param pointer Pointer position in client coordinates
      */
     private selectAt(pointer: Point) {
         const point = this.view!.clientToDiagram(pointer);
         if (!point) return;
-        const selectable = this.view!.selectableAt(point);
-        if (selectable === this.selected) return;
+        const clicked = this.view!.selectableAt(point);
+        if (!isPlaceable(clicked)) {
+            if (this.selectedSelectable) this.selectionCleared$.next();
+            return;
+        }
+        if (clicked === this.selected) return;
 
-        this.deselect();
-        if (!isPlaceable(selectable)) return;
-        this.selected = selectable;
-        this.view!.activate(selectable);
-        console.log('Selected:', selectable);
-    }
-
-    /** Deselects what is selected, if anything, which moves it back to its own layer. */
-    private deselect() {
-        if (!this.selected) return;
-        this.selected = null;
-        this.view!.deactivate();
+        this.selected = clicked;
+        this.view!.activate(clicked);
+        this.selectableSelected$.next({
+            selectable: { workspaceId: this.workspaceId, id: clicked.id, type: clicked.type },
+            properties: clicked.properties.serialize(),
+        });
     }
 
     /** Dragging with a pan button (right or middle) pans the diagram. A left drag doesn't. */

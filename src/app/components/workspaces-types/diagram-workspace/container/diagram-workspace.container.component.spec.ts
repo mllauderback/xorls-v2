@@ -15,7 +15,7 @@ import { selectDiagramWorkspaceState } from '../../../../store/workspace/feature
 import { selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectable } from '../../../../store/components/feature';
 import * as componentActions from '../../../../store/components/actions';
 import * as workspaceActions from '../../../../store/workspace/actions';
-import type { SelectableProperties, SelectedSelectable } from '../../../../store/components/state';
+import type { SelectableProperties, SelectableSelection, SelectedSelectable } from '../../../../store/components/state';
 import type { PaletteComponent } from '../../../../models/components/PaletteComponent';
 import type { WorkspaceSettingsState } from '../../../../store/settings/state';
 import type { CodeWorkspaceState, DiagramWorkspaceState } from '../../../../store/workspace/state';
@@ -41,6 +41,7 @@ class MockDiagramController {
     setSelectableProperties = vi.fn();
     selectionCleared$ = new Subject<void>();
     propertiesLoaded$ = new Subject<SelectableProperties>();
+    selectableSelected$ = new Subject<SelectableSelection>();
 }
 
 const mockSettings: WorkspaceSettingsState = {} as unknown as WorkspaceSettingsState;

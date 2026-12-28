@@ -1,3 +1,4 @@
+import type { OnDestroy } from "@angular/core";
 import { Component, inject, Input, NgZone } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { AbstractWorkspaceComponent } from "../../abstract-workspace.component";
@@ -11,7 +12,7 @@ import { selectDiagramWorkspaceState } from "../../../../store/workspace/feature
 import * as workspaceActions from "../../../../store/workspace/actions";
 import { selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectable } from "../../../../store/components/feature";
 import * as componentActions from "../../../../store/components/actions";
-import type { PaletteComponentsState, SelectableProperties } from "../../../../store/components/state";
+import type { PaletteComponentsState, SelectableProperties, SelectableSelection, SelectedSelectable } from "../../../../store/components/state";
 import { DiagramWorkspacePresenterComponent } from "../presenter/diagram-workspace.presenter.component";
 import { CommonModule } from "@angular/common";
 import { DiagramController } from "../controller/diagram.controller";
@@ -31,7 +32,7 @@ import type { DiagramView } from "../controller/diagram-view";
     providers: [DiagramController],
     styles: `:host { display: block; width: 100%; height: 100%; }`
 })
-export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceComponent {
+export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceComponent implements OnDestroy {
     @Input({ required: true }) id!: string;
     private settingsStore: Store<WorkspaceSettingsState> = inject(Store);
     private workspaceStore: Store<WorkspaceState> = inject(Store);
@@ -40,6 +41,8 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
     protected override workspaceState$: Observable<DiagramWorkspaceState | CodeWorkspaceState>;
     private controller = inject(DiagramController);
     private zone = inject(NgZone);
+    /** The placed component the store says is selected, in this workspace or another. */
+    private selectedSelectable: SelectedSelectable | null = null;
 
     constructor() {
         super();
@@ -54,7 +57,10 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
         this.componentsStore.select(selectSelectedPaletteComponent).pipe(takeUntilDestroyed())
             .subscribe(paletteComponent => this.controller.setPaletteComponent(paletteComponent));
         this.componentsStore.select(selectSelectedSelectable).pipe(takeUntilDestroyed())
-            .subscribe(selectable => this.controller.setSelectedSelectable(selectable));
+            .subscribe(selectable => {
+                this.selectedSelectable = selectable;
+                this.controller.setSelectedSelectable(selectable);
+            });
         this.componentsStore.select(selectSelectableProperties).pipe(takeUntilDestroyed())
             .subscribe(properties => this.controller.setSelectableProperties(properties));
         this.controller.propertiesLoaded$.pipe(takeUntilDestroyed())
@@ -63,6 +69,17 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
             .subscribe(settings => this.controller.setWorkspaceSettings(settings));
         this.controller.selectionCleared$.pipe(takeUntilDestroyed())
             .subscribe(() => this.onSelectionCleared());
+        this.controller.selectableSelected$.pipe(takeUntilDestroyed())
+            .subscribe(selection => this.onSelectableSelected(selection));
+    }
+
+    /**
+     * A component selected in this workspace goes with it, so it can't stay selected. Angular destroys the workspace while
+     * it is updating the page, and the properties panel may already be done, so the store is only changed after that.
+     */
+    ngOnDestroy(): void {
+        if (this.selectedSelectable?.workspaceId !== this.id) return;
+        queueMicrotask(() => this.componentsStore.dispatch(componentActions.clearSelection()));
     }
 
     /** The presenter's layers exist: let the controller take over the interactions with it. */
@@ -78,9 +95,19 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
         this.zone.run(() => this.componentsStore.dispatch(componentActions.loadSelectableProperties({ properties })));
     }
 
-    /** Esc was pressed: end the placement and deselect the placed component, un-highlight the palette, and go back to selecting. */
+    /** A placed component was clicked: select it and show its properties. The click arrives outside the Angular zone. */
+    protected onSelectableSelected(selection: SelectableSelection) {
+        this.zone.run(() => this.componentsStore.dispatch(componentActions.selectSelectable(selection)));
+    }
+
+    /**
+     * Esc was pressed or an empty part of the diagram was clicked: end the placement and deselect the placed component,
+     * un-highlight the palette, and go back to selecting. A click arrives outside the Angular zone.
+     */
     protected onSelectionCleared() {
-        this.componentsStore.dispatch(componentActions.clearSelection());
-        this.workspaceStore.dispatch(workspaceActions.updateMouseMode({ mode: 'select' }));
+        this.zone.run(() => {
+            this.componentsStore.dispatch(componentActions.clearSelection());
+            this.workspaceStore.dispatch(workspaceActions.updateMouseMode({ mode: 'select' }));
+        });
     }
 }

@@ -123,6 +123,10 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
     }
 
     activate(placed: Placeable): void {
+        if (this.activated?.placed === placed) {
+            this.activeComponentCanvasLayerComponent.redrawAll();
+            return;
+        }
         this.deactivate();
         const layer = this.layerOf(placed);
         this.activated = { placed, index: layer.getDrawableList().indexOf(placed) };

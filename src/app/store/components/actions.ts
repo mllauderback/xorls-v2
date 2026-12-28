@@ -1,6 +1,6 @@
 import { createAction, props } from "@ngrx/store";
-import type { PaletteComponentRecord, SelectableProperties, SelectedSelectable } from "./state";
-import type { PropertyField, SerializedPropertyRecord, SerializedPropertyValue } from "../../models/Property";
+import type { PaletteComponentRecord, SelectableProperties, SelectableSelection } from "./state";
+import type { PropertyField, SerializedPropertyValue } from "../../models/Property";
 import type { PaletteComponent } from "../../models/components/PaletteComponent";
 
 
@@ -17,7 +17,7 @@ export const selectPaletteComponent = createAction('Select palette component', p
  * A component that is already placed in a workspace was selected. The palette selection, if any, ends. The properties
  * panel shows the properties given with it, or none.
  */
-export const selectSelectable = createAction('Select selectable', props<{ selectable: SelectedSelectable, properties?: SerializedPropertyRecord }>());
+export const selectSelectable = createAction('Select selectable', props<SelectableSelection>());
 
 /** The palette selection was toggled off. Cancels the placement, and whatever is selected in a diagram stays selected. */
 export const clearSelectedPaletteComponent = createAction('Clear selected palette component');
