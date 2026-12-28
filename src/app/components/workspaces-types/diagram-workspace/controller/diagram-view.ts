@@ -1,6 +1,7 @@
 import type { Drawable } from '../../../../models/Drawable';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import type { Point } from '../../../../models/Point';
+import type { Selectable } from '../../../../models/Selectable';
 
 /**
  * What the diagram controller needs from the view it controls. The presenter implements it. The controller knows
@@ -37,6 +38,14 @@ export interface DiagramView {
 
     /** Makes a component a regular part of the diagram, shown with the other components of its kind. */
     place(placed: Placeable): void;
+
+    /**
+     * The placed selectable at a point: the one shown on top, if there are several.
+     *
+     * @param point The point, in diagram coordinates
+     * @returns The selectable, or null if the point is on an empty part of the diagram
+     */
+    selectableAt(point: Point): Selectable | null;
 
     /** Sets the mouse cursor over the diagram. */
     setCursor(cursor: string): void;

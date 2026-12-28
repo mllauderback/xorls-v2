@@ -26,9 +26,10 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
 
 /**
  * Handles what the user does in one diagram workspace: it follows the mouse and the keyboard, and decides what that
- * means. Moving the mouse previews the palette component that is waiting to be placed, a left click places it, a
- * right or middle drag pans the diagram, and Esc cancels. While a pan button is held on the workspace the preview
- * stays where it is on the diagram, so a drag carries it along with the diagram instead of moving it over the diagram.
+ * means. Moving the mouse previews the palette component that is waiting to be placed and a left click places it. When
+ * nothing is waiting, a left click selects what was clicked. A right or middle drag pans the diagram, and Esc cancels.
+ * While a pan button is held on the workspace the preview stays where it is on the diagram, so a drag carries it along
+ * with the diagram instead of moving it over the diagram.
  *
  * It sits between the container and the presenter. The container tells it what the store holds (which palette
  * component is selected, the workspace settings) and acts on what it reports (the user cleared the selection). The
@@ -265,13 +266,20 @@ export class DiagramController {
         if (this.ensureGhost()) this.moveGhostTo(this.lastPointer);
     }
 
-    /**
-     * A left click places the previewed component where it is previewed: it becomes a regular component of the
-     * diagram. The palette component stays selected, so a new ghost takes its place.
-     */
+    /** A left click places the previewed component, or selects what was clicked when nothing is waiting to be placed. */
     private onMouseClick(event: MouseEvent) {
-        if (event.button !== MouseButton.Left || !this.isActive() || !this.ensureGhost()) return;
+        if (event.button !== MouseButton.Left || !this.isActive()) return;
         const pointer = { x: event.clientX, y: event.clientY };
+        if (this.ensureGhost()) this.placeGhostAt(pointer);
+        else this.selectAt(pointer);
+    }
+
+    /**
+     * Places the previewed component where it is previewed: it becomes a regular component of the diagram. The palette
+     * component stays selected, so a new ghost takes its place.
+     * @param pointer Pointer position in client coordinates
+     */
+    private placeGhostAt(pointer: Point) {
         // a click without a preceding move (touch, for example) still needs to land where it was clicked
         this.moveGhostTo(pointer);
 
@@ -282,6 +290,16 @@ export class DiagramController {
         this.view!.place(placed);
 
         if (this.ensureGhost()) this.moveGhostTo(pointer);
+    }
+
+    /**
+     * Selects the placed selectable under the pointer, if there is one. For now that only logs it.
+     * @param pointer Pointer position in client coordinates
+     */
+    private selectAt(pointer: Point) {
+        const point = this.view!.clientToDiagram(pointer);
+        const selectable = point && this.view!.selectableAt(point);
+        if (selectable) console.log('Selected:', selectable);
     }
 
     /** Dragging with a pan button (right or middle) pans the diagram. A left drag doesn't. */

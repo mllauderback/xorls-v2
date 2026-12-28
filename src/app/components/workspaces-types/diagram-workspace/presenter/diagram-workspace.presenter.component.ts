@@ -15,6 +15,7 @@ import type { Placeable } from '../../../../models/components/ComponentFactory';
 import { isIOComponent } from '../../../../models/components/ComponentFactory';
 import type { Drawable } from '../../../../models/Drawable';
 import type { Point } from '../../../../models/Point';
+import type { Selectable } from '../../../../models/Selectable';
 import type { DiagramView } from '../controller/diagram-view';
 
 /**
@@ -115,6 +116,11 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
         const layer = isIOComponent(placed) ? this.ioCanvasLayerComponent : this.componentCanvasLayerComponent;
         layer.add(placed);
         layer.redrawAll();
+    }
+
+    /** Looks on the highest layer first: the I/O layer is drawn above the component layer. */
+    selectableAt(point: Point): Selectable | null {
+        return this.ioCanvasLayerComponent.selectableAt(point) ?? this.componentCanvasLayerComponent.selectableAt(point);
     }
 
     setCursor(cursor: string): void {

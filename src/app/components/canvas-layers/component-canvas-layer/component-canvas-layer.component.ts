@@ -1,6 +1,6 @@
 import type { ElementRef } from '@angular/core';
 import { Component, ViewChild, inject } from '@angular/core';
-import { AbstractCanvasLayerComponent } from '../abstract-canvas-layer.component';
+import { SelectableCanvasLayerComponent } from '../selectable-canvas-layer.component';
 import type { Drawable, DrawState } from '../../../models/Drawable';
 import { CommonModule } from '@angular/common';
 import { RenderService } from '../../../services/render/render.service';
@@ -13,7 +13,7 @@ import { pixelsToDiagram } from '../../../services/render/view-transform';
     <canvas #canvas (contextmenu)="$event.preventDefault()" [ngStyle]="{'z-index': zIndex, 'background': bground}"></canvas>
     `
 })
-export class ComponentCanvasLayerComponent extends AbstractCanvasLayerComponent {
+export class ComponentCanvasLayerComponent extends SelectableCanvasLayerComponent {
     private renderService = inject(RenderService);
 
     @ViewChild('canvas') canvasRef!: ElementRef<HTMLCanvasElement>;
