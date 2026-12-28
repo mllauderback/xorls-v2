@@ -42,15 +42,25 @@ export interface SelectableProperties {
     values: SerializedPropertyRecord;
 }
 
+/** Which placed components are selected, all in one workspace, and the properties to show when it is only one. */
+export interface SelectableSelection {
+    selectables: SelectedSelectable[];
+    /** The properties the component has now. Ignored unless exactly one is selected: several have no properties in common. */
+    properties?: SerializedPropertyRecord;
+}
+
 export interface PaletteComponentsState {
     paletteComponents: PaletteComponentRecord;
     /** The palette entry currently waiting to be placed in the workspace, or null once it has been placed/cancelled. */
     selectedPaletteComponent: PaletteComponent | null;
-    /** The selected placed component, or null. A component that is only being previewed is never in here. */
-    selectedSelectable: SelectedSelectable | null;
     /**
-     * The properties of the previewed or selected component, or null when there is neither. The workspace that owns
-     * the component keeps the instance in step with these values.
+     * The selected placed components, in the order they were selected, all in one workspace. Empty when none are. A
+     * component that is only being previewed is never in here.
+     */
+    selectedSelectables: SelectedSelectable[];
+    /**
+     * The properties of the previewed or selected component, or null when there is neither, or several are selected.
+     * The workspace that owns the component keeps the instance in step with these values.
      */
     selectableProperties: SelectableProperties | null;
 }

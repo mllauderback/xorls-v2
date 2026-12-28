@@ -5,6 +5,7 @@ import { PaletteComponentCategories } from './state';
 import { initialComponentsState } from './feature';
 import { componentsReducer } from './feature';
 import * as actions from './actions';
+import { closeWorkspace } from '../workspace/actions';
 import { ComponentType } from '../../models/components/Component';
 
 function buildRecord(selectedClassName?: string): PaletteComponentRecord {
@@ -68,39 +69,39 @@ describe('components reducer functions', () => {
 
         it('should deselect a component that was selected in a diagram', () => {
             const state = functions.setSelectedPaletteComponent(
-                buildState({ selectedSelectable: placedGate() }),
+                buildState({ selectedSelectables: [placedGate()] }),
                 { type: ComponentType.OrGate, selected: true }
             );
 
-            expect(state.selectedSelectable).toBeNull();
+            expect(state.selectedSelectables).toEqual([]);
         });
     });
 
-    describe('setSelectedSelectable', () => {
+    describe('setSelectedSelectables', () => {
         it('should store the reference it is given', () => {
-            const selection = placedGate();
+            const selection = [placedGate()];
 
-            const state = functions.setSelectedSelectable(buildState(), selection);
+            const state = functions.setSelectedSelectables(buildState(), selection);
 
-            expect(state.selectedSelectable).toBe(selection);
+            expect(state.selectedSelectables).toBe(selection);
         });
 
         it('should end the palette selection, because only one thing is selected at a time', () => {
-            const state = functions.setSelectedSelectable(buildState({
+            const state = functions.setSelectedSelectables(buildState({
                 paletteComponents: buildRecord(ComponentType.AndGate),
                 selectedPaletteComponent: { type: ComponentType.AndGate, selected: true },
-            }), placedGate());
+            }), [placedGate()]);
 
             expect(state.selectedPaletteComponent).toBeNull();
             expect(anyHighlighted(state)).toBe(false);
         });
 
         it('should replace the previous selection', () => {
-            const next: SelectedSelectable = { workspaceId: 'workspace-1', id: 'gate-2', type: ComponentType.OrGate };
+            const next: SelectedSelectable[] = [{ workspaceId: 'workspace-1', id: 'gate-2', type: ComponentType.OrGate }];
 
-            const state = functions.setSelectedSelectable(buildState({ selectedSelectable: placedGate() }), next);
+            const state = functions.setSelectedSelectables(buildState({ selectedSelectables: [placedGate()] }), next);
 
-            expect(state.selectedSelectable).toBe(next);
+            expect(state.selectedSelectables).toBe(next);
         });
 
         it('should not mutate the previous state or its palette map', () => {
@@ -108,7 +109,7 @@ describe('components reducer functions', () => {
                 paletteComponents: buildRecord(ComponentType.AndGate),
                 selectedPaletteComponent: { type: ComponentType.AndGate, selected: true },
             });
-            functions.setSelectedSelectable(before, placedGate());
+            functions.setSelectedSelectables(before, [placedGate()]);
             expect(anyHighlighted(before)).toBe(true);
             expect(before.selectedPaletteComponent).not.toBeNull();
         });
@@ -126,16 +127,16 @@ describe('components reducer functions', () => {
         });
 
         it('should leave a component selected in a diagram selected', () => {
-            const selectedSelectable = placedGate();
+            const selectedSelectables = [placedGate()];
 
-            const state = functions.clearSelectedPaletteComponent(buildState({ selectedSelectable }));
+            const state = functions.clearSelectedPaletteComponent(buildState({ selectedSelectables }));
 
-            expect(state.selectedSelectable).toBe(selectedSelectable);
+            expect(state.selectedSelectables).toBe(selectedSelectables);
         });
 
         it('should be harmless when nothing is selected', () => {
             const state = functions.clearSelectedPaletteComponent(buildState());
-            expect(state.selectedSelectable).toBeNull();
+            expect(state.selectedSelectables).toEqual([]);
             expect(state.selectedPaletteComponent).toBeNull();
         });
     });
@@ -152,9 +153,9 @@ describe('components reducer functions', () => {
         });
 
         it('should deselect a component that was selected in a diagram', () => {
-            const state = functions.clearSelection(buildState({ selectedSelectable: placedGate() }));
+            const state = functions.clearSelection(buildState({ selectedSelectables: [placedGate()] }));
 
-            expect(state.selectedSelectable).toBeNull();
+            expect(state.selectedSelectables).toEqual([]);
         });
 
         it('should return the same state when nothing is selected', () => {
@@ -166,30 +167,51 @@ describe('components reducer functions', () => {
             const before = buildState({
                 paletteComponents: buildRecord(ComponentType.AndGate),
                 selectedPaletteComponent: { type: ComponentType.AndGate, selected: true },
-                selectedSelectable: placedGate(),
+                selectedSelectables: [placedGate()],
             });
             functions.clearSelection(before);
             expect(anyHighlighted(before)).toBe(true);
-            expect(before.selectedSelectable).not.toBeNull();
+            expect(before.selectedSelectables).not.toEqual([]);
+        });
+    });
+
+    describe('closing a workspace', () => {
+        it('should deselect the components that were selected in it, and drop their properties', () => {
+            const state = componentsReducer(
+                buildState({ selectedSelectables: [placedGate()], selectableProperties: selectedProperties() }),
+                closeWorkspace({ workspaceId: 'workspace-1' })
+            );
+
+            expect(state.selectedSelectables).toEqual([]);
+            expect(state.selectableProperties).toBeNull();
+        });
+
+        it.each([
+            { name: 'a component selected in another workspace', overrides: { selectedSelectables: [placedGate()] } },
+            { name: 'a palette component', overrides: { selectedPaletteComponent: { type: ComponentType.AndGate, selected: true } } },
+        ])('should keep $name selected', ({ overrides }) => {
+            const state = buildState(overrides);
+
+            expect(componentsReducer(state, closeWorkspace({ workspaceId: 'workspace-2' }))).toBe(state);
         });
     });
 
     describe('componentsReducer', () => {
         it('should start with nothing selected', () => {
             expect(initialComponentsState.selectedPaletteComponent).toBeNull();
-            expect(initialComponentsState.selectedSelectable).toBeNull();
+            expect(initialComponentsState.selectedSelectables).toEqual([]);
         });
 
         it.each([
             ['selectPaletteComponent', () => actions.selectPaletteComponent({ paletteComponent: { type: ComponentType.OrGate, selected: true } }),
                 (state: PaletteComponentsState) => functions.setSelectedPaletteComponent(state, { type: ComponentType.OrGate, selected: true })],
-            ['selectSelectable', () => actions.selectSelectable({ selectable: placedGate() }),
-                (state: PaletteComponentsState) => functions.setSelectedSelectable(state, placedGate())],
+            ['selectSelectables', () => actions.selectSelectables({ selectables: [placedGate()] }),
+                (state: PaletteComponentsState) => functions.setSelectedSelectables(state, [placedGate()])],
             ['clearSelectedPaletteComponent', () => actions.clearSelectedPaletteComponent(), functions.clearSelectedPaletteComponent],
             ['clearSelection', () => actions.clearSelection(), functions.clearSelection],
         ] as const)('should run %s through its reducer function', (_name, action, reduce) => {
             // with a placed component selected, no two of these actions give the same state
-            const state = buildState({ selectedSelectable: placedGate(), selectableProperties: selectedProperties() });
+            const state = buildState({ selectedSelectables: [placedGate()], selectableProperties: selectedProperties() });
 
             expect(componentsReducer(state, action())).toEqual(reduce(state));
         });
@@ -207,9 +229,9 @@ describe('components reducer functions', () => {
 
         it('should keep the selection plain data, so it survives a JSON round trip unchanged', () => {
             const selectable = placedGate();
-            const state = componentsReducer(buildState(), actions.selectSelectable({ selectable }));
+            const state = componentsReducer(buildState(), actions.selectSelectables({ selectables: [selectable] }));
 
-            expect(JSON.parse(JSON.stringify(state.selectedSelectable))).toEqual(selectable);
+            expect(JSON.parse(JSON.stringify(state.selectedSelectables))).toEqual([selectable]);
         });
     });
 
@@ -297,7 +319,7 @@ describe('components reducer functions', () => {
         it('should keep the properties of a placed component when the palette is cleared', () => {
             const selectableProperties = selectedProperties();
 
-            const state = functions.clearSelectedPaletteComponent(buildState({ selectedSelectable: placedGate(), selectableProperties }));
+            const state = functions.clearSelectedPaletteComponent(buildState({ selectedSelectables: [placedGate()], selectableProperties }));
 
             expect(state.selectableProperties).toBe(selectableProperties);
         });
@@ -311,7 +333,7 @@ describe('components reducer functions', () => {
         it('should show the properties that come with a selected component', () => {
             const values = { 'Label': { value: 'a', readonly: false } };
 
-            const state = componentsReducer(buildState({ selectableProperties: previewProperties() }), actions.selectSelectable({ selectable: placedGate(), properties: values }));
+            const state = componentsReducer(buildState({ selectableProperties: previewProperties() }), actions.selectSelectables({ selectables: [placedGate()], properties: values }));
 
             expect(state.selectableProperties).toEqual({
                 target: { kind: 'selected', workspaceId: 'workspace-1', id: 'gate-1', type: ComponentType.AndGate },
@@ -319,8 +341,20 @@ describe('components reducer functions', () => {
             });
         });
 
+        it('should show no properties for several selected components, even if some come with them', () => {
+            const selectables = [placedGate(), { ...placedGate(), id: 'gate-2' }];
+
+            const state = componentsReducer(
+                buildState({ selectedSelectables: [placedGate()], selectableProperties: selectedProperties() }),
+                actions.selectSelectables({ selectables, properties: selectedProperties().values })
+            );
+
+            expect(state.selectedSelectables).toEqual(selectables);
+            expect(state.selectableProperties).toBeNull();
+        });
+
         it('should show no properties for a selected component that comes without them', () => {
-            const state = componentsReducer(buildState({ selectableProperties: previewProperties() }), actions.selectSelectable({ selectable: placedGate() }));
+            const state = componentsReducer(buildState({ selectableProperties: previewProperties() }), actions.selectSelectables({ selectables: [placedGate()] }));
 
             expect(state.selectableProperties).toBeNull();
         });

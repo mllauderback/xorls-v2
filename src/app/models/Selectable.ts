@@ -36,6 +36,11 @@ export class BoundingBox {
         return new BoundingBox(box.width, box.height, box.top - position.y, box.left - position.x);
     }
 
+    /** The box in diagram coordinates when its owner is at a position. The opposite of covering. */
+    placedAt(position: Point): Box {
+        return { left: position.x + this._left, top: position.y + this._top, width: this._width, height: this._height };
+    }
+
     /** Where the box's top is, relative to the owner's position y: 0, or negative when the box reaches above it. */
     get top(): number {
         return this._top;
@@ -68,9 +73,19 @@ export class BoundingBox {
      * @param position The owner's position: the box's top-left corner is `left` and `top` from it
      */
     containsPoint(point: Point, position: Point) {
-        const left = position.x + this._left;
-        const top = position.y + this._top;
-        return point.x >= left && point.y >= top && point.x <= left + this._width && point.y <= top + this._height;
+        const { left, top, width, height } = this.placedAt(position);
+        return point.x >= left && point.y >= top && point.x <= left + width && point.y <= top + height;
+    }
+
+    /**
+     * Returns true if the whole bounding box is inside an area. Its edges may be on the area's edges.
+     * @param area The area, in diagram coordinates
+     * @param position The owner's position: the box's top-left corner is `left` and `top` from it
+     */
+    isInside(area: Box, position: Point): boolean {
+        const { left, top, width, height } = this.placedAt(position);
+        return left >= area.left && top >= area.top
+            && left + width <= area.left + area.width && top + height <= area.top + area.height;
     }
 }
 
@@ -103,6 +118,11 @@ export abstract class Selectable {
 
     isSelected(mousePosition: Point): boolean {
         return this.getBoundingBox().containsPoint(mousePosition, this.position);
+    }
+
+    /** Whether the whole selectable is inside an area, in diagram coordinates, such as a selection box. */
+    isInside(area: Box): boolean {
+        return this.getBoundingBox().isInside(area, this.position);
     }
 
     abstract getBoundingBox(): BoundingBox;

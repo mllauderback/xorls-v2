@@ -66,6 +66,13 @@ describe('SelectablePropertiesComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('Nothing is selected.');
     });
 
+    it('should say how many components are selected when it is more than one', () => {
+        fixture.componentRef.setInput('selectedCount', 3);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent.trim()).toBe('3 components selected.');
+    });
+
     it('should show the kind of component the properties belong to', () => {
         show(ComponentType.AndGate, []);
 
@@ -287,6 +294,18 @@ describe('SelectablePropertiesComponent', () => {
                 expect(input.selectionStart).toBe(6);
                 expect(changes.at(-1)).toEqual({ field: 'Output Value', value: '6' });
                 expect(changes.map(c => c.value)).not.toContain('13');
+            });
+
+            it('should report every value typed before the panel shows the first, the one it shows included', () => {
+                show(ComponentType.Input, inputProperties({ 'Bus Width': 4, 'Output Value': '4' }));
+                const input = row('property-output-value').query(By.css('input')).nativeElement as HTMLInputElement;
+
+                for (const typed of ['0b0', '0b01', '0b010', '0b0100']) {
+                    input.value = typed;
+                    input.dispatchEvent(new Event('input'));
+                }
+
+                expect(changes.map(change => change.value)).toEqual(['0', '1', '2', '4']);
             });
 
             it('should pad what was typed to the bus width once it loses focus', () => {

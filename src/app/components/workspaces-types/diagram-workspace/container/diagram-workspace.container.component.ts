@@ -9,9 +9,9 @@ import { filter } from "rxjs";
 import type { CodeWorkspaceState, DiagramWorkspaceState, WorkspaceState } from "../../../../store/workspace/state";
 import { selectDiagramWorkspaceState } from "../../../../store/workspace/feature";
 import * as workspaceActions from "../../../../store/workspace/actions";
-import { selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectable } from "../../../../store/components/feature";
+import { selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectables } from "../../../../store/components/feature";
 import * as componentActions from "../../../../store/components/actions";
-import type { PaletteComponentsState, SelectableProperties } from "../../../../store/components/state";
+import type { PaletteComponentsState, SelectableProperties, SelectableSelection } from "../../../../store/components/state";
 import { DiagramWorkspacePresenterComponent } from "../presenter/diagram-workspace.presenter.component";
 import { CommonModule } from "@angular/common";
 import { DiagramController } from "../controller/diagram.controller";
@@ -50,11 +50,10 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
             filter((workspace): workspace is WorkspaceState => workspace !== null && workspace !== undefined)
         );
 
-        // The controller handles the interactions. The container tells it what the store holds and acts on what it reports.
+        this.componentsStore.select(selectSelectedSelectables).pipe(takeUntilDestroyed())
+            .subscribe(selectables => this.controller.setSelectedSelectables(selectables));
         this.componentsStore.select(selectSelectedPaletteComponent).pipe(takeUntilDestroyed())
             .subscribe(paletteComponent => this.controller.setPaletteComponent(paletteComponent));
-        this.componentsStore.select(selectSelectedSelectable).pipe(takeUntilDestroyed())
-            .subscribe(selectable => this.controller.setSelectedSelectable(selectable));
         this.componentsStore.select(selectSelectableProperties).pipe(takeUntilDestroyed())
             .subscribe(properties => this.controller.setSelectableProperties(properties));
         this.controller.propertiesLoaded$.pipe(takeUntilDestroyed())
@@ -63,6 +62,8 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
             .subscribe(settings => this.controller.setWorkspaceSettings(settings));
         this.controller.selectionCleared$.pipe(takeUntilDestroyed())
             .subscribe(() => this.onSelectionCleared());
+        this.controller.selectionChanged$.pipe(takeUntilDestroyed())
+            .subscribe(selection => this.onSelectionChanged(selection));
     }
 
     /** The presenter's layers exist: let the controller take over the interactions with it. */
@@ -78,9 +79,20 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
         this.zone.run(() => this.componentsStore.dispatch(componentActions.loadSelectableProperties({ properties })));
     }
 
-    /** Esc was pressed: end the placement and deselect the placed component, un-highlight the palette, and go back to selecting. */
+    /** The selection in the diagram changed: store which are selected now. A mouse press arrives outside the Angular zone. */
+    protected onSelectionChanged(selection: SelectableSelection) {
+        this.zone.run(() => this.componentsStore.dispatch(componentActions.selectSelectables(selection)));
+    }
+
+    /**
+     * Esc was pressed, an empty part of the diagram was clicked or the selected components were deleted: end the
+     * placement and deselect the placed components, un-highlight the palette, and go back to selecting. A click arrives
+     * outside the Angular zone.
+     */
     protected onSelectionCleared() {
-        this.componentsStore.dispatch(componentActions.clearSelection());
-        this.workspaceStore.dispatch(workspaceActions.updateMouseMode({ mode: 'select' }));
+        this.zone.run(() => {
+            this.componentsStore.dispatch(componentActions.clearSelection());
+            this.workspaceStore.dispatch(workspaceActions.updateMouseMode({ mode: 'select' }));
+        });
     }
 }

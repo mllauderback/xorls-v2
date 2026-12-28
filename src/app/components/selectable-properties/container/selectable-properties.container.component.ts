@@ -2,7 +2,6 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Store } from '@ngrx/store';
 import type { Observable } from 'rxjs';
-import { map } from 'rxjs';
 import type { PropertyChange } from "../presenter/selectable-properties.presenter.component";
 import { SelectablePropertiesPresenterComponent } from "../presenter/selectable-properties.presenter.component";
 import type { PaletteComponentsState } from '../../../store/components/state';
@@ -26,6 +25,7 @@ import type { PropertyListItem } from '../../../models/Property';
     <app-selectable-properties-presenter
       [type]="type$ | async"
       [properties]="(properties$ | async) ?? []"
+      [selectedCount]="(selectedCount$ | async) ?? 0"
       (propertyChange)="onPropertyChange($event)"
     ></app-selectable-properties-presenter>
   `,
@@ -34,10 +34,9 @@ export class SelectablePropertiesContainerComponent {
     private store = inject<Store<PaletteComponentsState>>(Store);
 
     /** The kind of component whose properties are shown, or null when none are. */
-    protected type$: Observable<string | null> = this.store.select(componentsFeature.selectSelectableProperties).pipe(
-        map(properties => properties?.target.type ?? null)
-    );
+    protected type$: Observable<string | null> = this.store.select(componentsFeature.selectSelectableType);
     protected properties$: Observable<PropertyListItem[]> = this.store.select(componentsFeature.selectOrderedSelectableProperties);
+    protected selectedCount$: Observable<number> = this.store.select(componentsFeature.selectSelectedCount);
 
     protected onPropertyChange({ field, value }: PropertyChange) {
         this.store.dispatch(actions.updateSelectableProperty({ field, value }));

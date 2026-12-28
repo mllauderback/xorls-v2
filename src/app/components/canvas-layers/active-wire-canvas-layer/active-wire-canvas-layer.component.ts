@@ -35,7 +35,7 @@ export class ActiveWireCanvasLayerComponent extends AbstractCanvasLayerComponent
             this.clearOffscreenCanvas();
             this.clearCanvas();
         }
-        if (updateDrawables.length > 0) {
+        if (updateDrawables.length > 0 || this.forceClearAll) {
             this.offscreenContext.strokeStyle = 'blue';
             this.offscreenContext.lineWidth = pixelsToDiagram(this.renderService.BOLD_LINE_WIDTH, drawState);
             this.offscreenContext.beginPath();

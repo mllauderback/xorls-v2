@@ -43,10 +43,12 @@ export interface PropertyChange {
     styleUrl: './selectable-properties.presenter.component.scss'
 })
 export class SelectablePropertiesPresenterComponent {
-    /** The kind of component the properties belong to, or null when nothing is previewed or selected. */
+    /** The kind of component the properties belong to, or null when nothing is previewed or selected, or several are. */
     @Input() type: string | null = null;
     /** The properties to list, in the order to list them in. */
     @Input() properties: PropertyListItem[] = [];
+    /** How many placed components are selected, to show instead of properties when it is more than one. */
+    @Input() selectedCount = 0;
 
     @Output() propertyChange = new EventEmitter<PropertyChange>();
 
@@ -150,9 +152,13 @@ export class SelectablePropertiesPresenterComponent {
         this.emit(property, value);
     }
 
-    /** Only actual changes to editable properties go out. */
+    /**
+     * Only edits to editable properties go out. An edit back to the value shown goes out too: keys typed quickly can
+     * come in before the panel shows the last one's value, so property.value can be old. The store ignores a value
+     * it already has.
+     */
     private emit(property: PropertyListItem, value: SerializedPropertyValue) {
-        if (property.readonly || value === property.value) return;
+        if (property.readonly) return;
         this.propertyChange.emit({ field: property.field, value });
     }
 }

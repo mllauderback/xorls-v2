@@ -399,6 +399,22 @@ describe('RenderService', () => {
         });
     });
 
+    describe('redrawNow', () => {
+        it('should redraw only the layer it is given, with the view of its own diagram, even when another is shown', () => {
+            const [layer, other] = [0, 1].map(() => buildMockLayer({ redrawAll: vi.fn() }));
+            service.add('diagramA', [layer, other]).add('diagramB', [buildMockLayer()]);
+            service.activeId = 'diagramB';
+
+            service.redrawNow('diagramA', layer);
+
+            expect(layer.redrawAll).toHaveBeenCalledOnce();
+            expect(layer.refresh).toHaveBeenCalledOnce();
+            expect(vi.mocked(layer.refresh).mock.calls[0][0]).toBe(service['viewTransforms'].get('diagramA'));
+            expect(vi.mocked(layer.redrawAll).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(layer.refresh).mock.invocationCallOrder[0]);
+            expect(other.refresh).not.toHaveBeenCalled();
+        });
+    });
+
     describe('setGridScale', () => {
         it('should scale every diagram and bump their versions', () => {
             service.add('diagramA', [buildMockLayer()]);

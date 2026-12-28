@@ -150,9 +150,11 @@ export abstract class AbstractCanvasLayerComponent implements AfterViewInit {
      * Existing drawables are not redrawn.
      * 
      * @param drawable Drawable instance to add
+     * @param index Where in the drawable list to add it: drawables later in the list are drawn over earlier ones. At
+     * the end by default. Call redrawAll after adding one anywhere else, so the ones after it are drawn over it.
      */
-    public add(drawable: Drawable) {
-        this.drawableList.push(drawable);
+    public add(drawable: Drawable, index = this.drawableList.length) {
+        this.drawableList.splice(index, 0, drawable);
         this.updateDrawableList.push(drawable);
     }
 

@@ -22,23 +22,26 @@ export function setSelectedPaletteComponent(state: PaletteComponentsState, palet
     return {
         ...state,
         selectedPaletteComponent: paletteComponent,
-        selectedSelectable: null,
+        selectedSelectables: [],
         selectableProperties: samePreview ? state.selectableProperties : null
     };
 }
 
 /**
- * Selects a component that is already placed. Selecting a component ends the palette selection, because only one
- * thing is selected at a time and a click on the diagram means something different when something is being placed.
+ * Selects components that are already placed, instead of the ones selected before. It ends the palette selection, because
+ * a click on the diagram means something different when something is being placed. Properties are only shown for a
+ * single component: several don't have to have the same fields or values.
  */
-export function setSelectedSelectable(state: PaletteComponentsState, selectedSelectable: SelectedSelectable, properties?: SerializedPropertyRecord): PaletteComponentsState {
-    const { workspaceId, id, type } = selectedSelectable;
+export function setSelectedSelectables(state: PaletteComponentsState, selectedSelectables: SelectedSelectable[], properties?: SerializedPropertyRecord): PaletteComponentsState {
+    const only = selectedSelectables.length === 1 ? selectedSelectables[0] : null;
     return {
         ...state,
         paletteComponents: clearPaletteHighlights(state.paletteComponents),
         selectedPaletteComponent: null,
-        selectedSelectable,
-        selectableProperties: properties ? { target: { kind: 'selected', workspaceId, id, type }, values: properties } : null
+        selectedSelectables,
+        selectableProperties: only && properties
+            ? { target: { kind: 'selected', workspaceId: only.workspaceId, id: only.id, type: only.type }, values: properties }
+            : null
     };
 }
 
@@ -63,14 +66,22 @@ export function clearSelectedPaletteComponent(state: PaletteComponentsState): Pa
  * Returns the same state object when nothing is selected.
  */
 export function clearSelection(state: PaletteComponentsState): PaletteComponentsState {
-    if (!state.selectedSelectable && !state.selectedPaletteComponent && !state.selectableProperties) return state;
+    if (state.selectedSelectables.length === 0 && !state.selectedPaletteComponent && !state.selectableProperties) return state;
     return {
         ...state,
         paletteComponents: clearPaletteHighlights(state.paletteComponents),
         selectedPaletteComponent: null,
-        selectedSelectable: null,
+        selectedSelectables: [],
         selectableProperties: null
     };
+}
+
+/**
+ * Deselects the placed components if they are in the given workspace, because the workspace is closing. Returns the same
+ * state object otherwise: a component selected in another workspace stays selected, and so does a palette component.
+ */
+export function clearSelectionIn(state: PaletteComponentsState, workspaceId: string): PaletteComponentsState {
+    return state.selectedSelectables.some(s => s.workspaceId === workspaceId) ? clearSelection(state) : state;
 }
 
 /** Shows the properties a workspace reported for the component it is previewing or has selected. */

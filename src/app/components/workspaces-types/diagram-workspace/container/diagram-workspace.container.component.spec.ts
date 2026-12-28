@@ -1,8 +1,9 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { describe, beforeEach, it, expect, vi } from 'vitest';
+import { afterEach, describe, beforeEach, it, expect, vi } from 'vitest';
 import { By } from '@angular/platform-browser';
 import { Component, EventEmitter, Input, NgZone, Output } from '@angular/core';
+import { provideStore, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { firstValueFrom, Subject } from 'rxjs';
 
@@ -11,11 +12,13 @@ import { DiagramWorkspacePresenterComponent } from '../presenter/diagram-workspa
 import { DiagramController } from '../controller/diagram.controller';
 import type { DiagramView } from '../controller/diagram-view';
 import { DEFAULT_ZOOM_SETTINGS, selectWorkspaceSettings } from '../../../../store/settings/feature';
+import { RenderService } from '../../../../services/render/render.service';
 import { selectDiagramWorkspaceState } from '../../../../store/workspace/feature';
-import { selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectable } from '../../../../store/components/feature';
+import { componentsFeature, selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectables } from '../../../../store/components/feature';
 import * as componentActions from '../../../../store/components/actions';
 import * as workspaceActions from '../../../../store/workspace/actions';
-import type { SelectableProperties, SelectedSelectable } from '../../../../store/components/state';
+import type { SelectableProperties, SelectableSelection, SelectedSelectable } from '../../../../store/components/state';
+import type { Point } from '../../../../models/Point';
 import type { PaletteComponent } from '../../../../models/components/PaletteComponent';
 import type { WorkspaceSettingsState } from '../../../../store/settings/state';
 import type { CodeWorkspaceState, DiagramWorkspaceState } from '../../../../store/workspace/state';
@@ -36,11 +39,12 @@ class MockDiagramWorkspacePresenterComponent {
 class MockDiagramController {
     attach = vi.fn();
     setPaletteComponent = vi.fn();
-    setSelectedSelectable = vi.fn();
+    setSelectedSelectables = vi.fn();
     setWorkspaceSettings = vi.fn();
     setSelectableProperties = vi.fn();
     selectionCleared$ = new Subject<void>();
     propertiesLoaded$ = new Subject<SelectableProperties>();
+    selectionChanged$ = new Subject<SelectableSelection>();
 }
 
 const mockSettings: WorkspaceSettingsState = {} as unknown as WorkspaceSettingsState;
@@ -50,7 +54,7 @@ const mockWorkspaceState: DiagramWorkspaceState = {
     mousePosition: { x: 0, y: 0 },
 };
 
-const mockSelectedSelectable: SelectedSelectable | null = null;
+const mockSelectedSelectables: SelectedSelectable[] = [];
 
 describe('DiagramWorkspaceContainerComponent', () => {
     let component: DiagramWorkspaceContainerComponent;
@@ -66,7 +70,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
                     selectors: [
                         { selector: selectWorkspaceSettings, value: mockSettings },
                         { selector: selectDiagramWorkspaceState, value: mockWorkspaceState },
-                        { selector: selectSelectedSelectable, value: mockSelectedSelectable },
+                        { selector: selectSelectedSelectables, value: mockSelectedSelectables },
                         { selector: selectSelectedPaletteComponent, value: null },
                         { selector: selectSelectableProperties, value: null },
                     ],
@@ -86,6 +90,9 @@ describe('DiagramWorkspaceContainerComponent', () => {
         controller = fixture.debugElement.injector.get(DiagramController) as unknown as MockDiagramController;
         fixture.detectChanges();
     });
+
+    // the selectors are shared by every test in this file, and the real store needs them as they are
+    afterEach(() => store.resetSelectors());
 
     describe('workspaceSettings$', () => {
         it('should emit the value from the settings selector', async () => {
@@ -196,7 +203,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
 
     describe('controller', () => {
         const paletteComponent: PaletteComponent = { type: ComponentType.AndGate, selected: true };
-        const selection: SelectedSelectable = { workspaceId: 'test-diagram-id', id: 'gate-1', type: ComponentType.AndGate };
+        const selection: SelectedSelectable[] = [{ workspaceId: 'test-diagram-id', id: 'gate-1', type: ComponentType.AndGate }];
         function presenterOf() {
             return fixture.debugElement.query(By.directive(MockDiagramWorkspacePresenterComponent))
                 .componentInstance as MockDiagramWorkspacePresenterComponent;
@@ -221,7 +228,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
 
         it('should tell the controller what the store holds from the start', () => {
             expect(controller.setPaletteComponent).toHaveBeenCalledWith(null);
-            expect(controller.setSelectedSelectable).toHaveBeenCalledWith(null);
+            expect(controller.setSelectedSelectables).toHaveBeenCalledWith([]);
             expect(controller.setWorkspaceSettings).toHaveBeenCalledWith(mockSettings);
         });
 
@@ -236,10 +243,10 @@ describe('DiagramWorkspaceContainerComponent', () => {
         });
 
         it('should tell the controller when the selected component changes', () => {
-            store.overrideSelector(selectSelectedSelectable, selection);
+            store.overrideSelector(selectSelectedSelectables, selection);
             store.refreshState();
 
-            expect(controller.setSelectedSelectable).toHaveBeenLastCalledWith(selection);
+            expect(controller.setSelectedSelectables).toHaveBeenLastCalledWith(selection);
         });
 
         it('should tell the controller when the workspace settings change, but not when they are null', () => {
@@ -260,7 +267,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
         it('should not pass the selection to the presenter, which only shows the diagram', () => {
             const presenter = presenterOf() as unknown as Record<string, unknown>;
             expect('selectedPaletteComponent' in presenter).toBe(false);
-            expect('selectedSelectable' in presenter).toBe(false);
+            expect('selectedSelectables' in presenter).toBe(false);
         });
 
         it('should stop listening to the store once destroyed', () => {
@@ -311,6 +318,24 @@ describe('DiagramWorkspaceContainerComponent', () => {
         });
     });
 
+    describe('selectionChanged', () => {
+        it('should put the selection in the store, in the Angular zone: a click reports it outside of it', () => {
+            const zone = TestBed.inject(NgZone);
+            const selection: SelectableSelection = {
+                selectables: [{ workspaceId: 'test-diagram-id', id: 'gate-1', type: ComponentType.AndGate }],
+                properties: { 'Label': { value: 'a', readonly: false } },
+            };
+            let inZone = false;
+            const dispatch = vi.spyOn(store, 'dispatch')
+                .mockImplementation((() => { inZone = NgZone.isInAngularZone(); }) as unknown as typeof store.dispatch);
+
+            zone.runOutsideAngular(() => controller.selectionChanged$.next(selection));
+
+            expect(dispatch).toHaveBeenCalledExactlyOnceWith(componentActions.selectSelectables(selection));
+            expect(inZone).toBe(true);
+        });
+    });
+
     describe('selectionCleared', () => {
         it('should clear the whole selection and go back to select mode when the controller reports Esc', () => {
             const dispatch = vi.spyOn(store, 'dispatch');
@@ -329,5 +354,64 @@ describe('DiagramWorkspaceContainerComponent', () => {
 
             expect(dispatch).not.toHaveBeenCalled();
         });
+    });
+});
+
+/** With the real controller and store, because what is selected depends on the order the store's changes reach it in. */
+describe('DiagramWorkspaceContainerComponent ending a preview session', () => {
+    const view = {
+        element: document.createElement('div'),
+        clientToDiagram: (point: Point) => point,
+        isPreviewing: () => false,
+        showPreview: vi.fn(),
+        hidePreview: vi.fn(),
+        place: vi.fn<DiagramView['place']>(),
+        setActive: vi.fn<DiagramView['setActive']>(),
+    };
+    let store: Store;
+
+    beforeEach(() => {
+        view.place.mockClear();
+        view.setActive.mockClear();
+        document.body.append(view.element);
+        TestBed.configureTestingModule({
+            imports: [DiagramWorkspaceContainerComponent],
+            providers: [
+                provideStore({ [componentsFeature.name]: componentsFeature.reducer }),
+                { provide: RenderService, useValue: { activeId: 'test-diagram-id' } },
+            ],
+        }).overrideComponent(DiagramWorkspaceContainerComponent, {
+            remove: { imports: [DiagramWorkspacePresenterComponent] },
+            add: { imports: [MockDiagramWorkspacePresenterComponent] },
+        });
+        store = TestBed.inject(Store);
+        const fixture = TestBed.createComponent(DiagramWorkspaceContainerComponent);
+        fixture.componentInstance.id = 'test-diagram-id';
+        fixture.detectChanges();
+        fixture.debugElement.query(By.directive(MockDiagramWorkspacePresenterComponent))
+            .componentInstance.viewReady.emit(view as unknown as DiagramView);
+    });
+
+    afterEach(() => view.element.remove());
+
+    const endings = [
+        {
+            name: 'Esc is pressed',
+            end: () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+        },
+        { name: 'the palette component is toggled off', end: () => store.dispatch(componentActions.clearSelectedPaletteComponent()) },
+    ];
+    it.each(endings)('should leave the last placed component selected when $name', ({ end }) => {
+        store.dispatch(componentActions.selectPaletteComponent({ paletteComponent: { type: ComponentType.AndGate, selected: true } }));
+        for (const type of ['pointerdown', 'pointerup']) view.element.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+        const placed = view.place.mock.calls[0][0];
+
+        end();
+
+        const selected = { workspaceId: 'test-diagram-id', id: placed.id, type: placed.type };
+        expect(view.setActive).toHaveBeenLastCalledWith([placed]);
+        expect(store.selectSignal(selectSelectedPaletteComponent)()).toBeNull();
+        expect(store.selectSignal(selectSelectedSelectables)()).toEqual([selected]);
+        expect(store.selectSignal(selectSelectableProperties)()?.target).toEqual({ kind: 'selected', ...selected });
     });
 });

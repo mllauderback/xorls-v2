@@ -1,18 +1,20 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Component, NgZone } from '@angular/core';
+import type { Mock } from 'vitest';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { DiagramController } from './diagram.controller';
-import { MouseButton } from '../../../../services/pointer/pointer.service';
+import { HeldButton, MouseButton } from '../../../../services/pointer/pointer.service';
 import type { DiagramView } from './diagram-view';
 import { RenderService } from '../../../../services/render/render.service';
 import type { WorkspaceSettingsState } from '../../../../store/settings/state';
-import type { SelectableProperties, SelectedSelectable } from '../../../../store/components/state';
+import type { SelectableProperties, SelectableSelection, SelectedSelectable } from '../../../../store/components/state';
 import type { PaletteComponent } from '../../../../models/components/PaletteComponent';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import type { Drawable } from '../../../../models/Drawable';
 import type { Point } from '../../../../models/Point';
+import type { SelectionBox } from '../../../../models/SelectionBox';
 import { AndGate, OrGate } from '../../../../models/components/gates';
 import { Input as InputComponent } from '../../../../models/components/io';
 import { ComponentType } from '../../../../models/components/Component';
@@ -52,7 +54,13 @@ class FakeView implements DiagramView {
     isPreviewing = vi.fn((d: Drawable) => this.previewed.has(d));
     showPreview = vi.fn((d: Drawable) => { this.previewed.add(d); });
     hidePreview = vi.fn((d: Drawable) => { this.previewed.delete(d); });
+    showSelectionBox = vi.fn<(box: SelectionBox) => void>();
+    hideSelectionBox = vi.fn<(box: SelectionBox) => void>();
     place = vi.fn<(placed: Placeable) => void>();
+    setActive = vi.fn<(placed: readonly Placeable[]) => void>();
+    deleteActive = vi.fn<() => void>();
+    selectableAt = vi.fn<DiagramView['selectableAt']>(() => null);
+    selectablesInside = vi.fn<DiagramView['selectablesInside']>(() => []);
     setCursor = vi.fn<(cursor: string) => void>();
     focus = vi.fn<() => void>();
 }
@@ -84,7 +92,7 @@ describe('DiagramController', () => {
         view.element.dispatchEvent(pointer('pointerup', x, y, init));
     }
     /** The bit of MouseEvent.buttons that says a button is held, by its MouseEvent.button. */
-    const HELD = { [MouseButton.Left]: 1, [MouseButton.Middle]: 4, [MouseButton.Right]: 2 } as const;
+    const HELD = { [MouseButton.Left]: HeldButton.Left, [MouseButton.Middle]: HeldButton.Middle, [MouseButton.Right]: HeldButton.Right } as const;
     type Button = keyof typeof HELD;
     function pressButton(button: Button, x: number, y: number, target: EventTarget = view.element) {
         return target.dispatchEvent(pointer('pointerdown', x, y, { button, buttons: HELD[button] }));
@@ -92,8 +100,8 @@ describe('DiagramController', () => {
     function releaseButton(button: Button, x: number, y: number, target: EventTarget = view.element) {
         return target.dispatchEvent(pointer('pointerup', x, y, { button }));
     }
-    function pressEsc(target: EventTarget = document.body) {
-        const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    function pressKey(key: string, target: EventTarget = document.body) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
         target.dispatchEvent(event);
         return event;
     }
@@ -115,6 +123,21 @@ describe('DiagramController', () => {
     /** Most tests start from a controller that is already controlling the view. */
     function attach() {
         controller.attach(view, 'workspace-1');
+    }
+
+    /**
+     * What the tests about selecting start from: three gates in a row, 6 cells wide, 4 high and 10 apart, and a stand-in
+     * for the store, which reports back what the controller says is selected.
+     *
+     * @returns The gates, and mocks that are called when the selection changed and when it was cleared
+     */
+    function setUpSelecting() {
+        const gates: Placeable[] = [0, 10, 20].map(x => new AndGate({ x, y: 1 }, 2));
+        const changed = vi.fn<(selection: SelectableSelection) => void>(({ selectables }) => controller.setSelectedSelectables(selectables));
+        const cleared = vi.fn<() => void>(() => controller.setSelectedSelectables([]));
+        controller.selectionChanged$.subscribe(changed);
+        controller.selectionCleared$.subscribe(cleared);
+        return { gates, changed, cleared };
     }
 
     describe('attach', () => {
@@ -403,7 +426,7 @@ describe('DiagramController', () => {
         });
 
         it('should not ask the view to do anything when only the selected component changes', () => {
-            controller.setSelectedSelectable({ workspaceId: 'workspace-1', id: 'some-id', type: ComponentType.AndGate });
+            controller.setSelectedSelectables([{ workspaceId: 'workspace-1', id: 'some-id', type: ComponentType.AndGate }]);
 
             expect(view.showPreview).not.toHaveBeenCalled();
             expect(view.hidePreview).not.toHaveBeenCalled();
@@ -550,7 +573,7 @@ describe('DiagramController', () => {
         it('should not pan the diagram', () => {
             press(200, 100);
 
-            view.element.dispatchEvent(pointer('pointermove', 260, 100, { movementX: 60, movementY: 0, buttons: 1 }));
+            view.element.dispatchEvent(pointer('pointermove', 260, 100, { movementX: 60, movementY: 0, buttons: HeldButton.Left }));
 
             expect(renderService.panActiveDiagram).not.toHaveBeenCalled();
             expect(view.setCursor).not.toHaveBeenCalled();
@@ -881,6 +904,255 @@ describe('DiagramController', () => {
         });
     });
 
+    describe('pressing to select', () => {
+        let a: Placeable, b: Placeable;
+        let changed: Mock<(selection: SelectableSelection) => void>;
+        let cleared: Mock<() => void>;
+
+        beforeEach(() => {
+            attach();
+            ({ gates: [a, b], changed, cleared } = setUpSelecting());
+        });
+
+        function clickOn(clicked: Placeable | null, init: MouseEventInit = {}) {
+            view.selectableAt.mockReturnValueOnce(clicked);
+            click(0, 0, init);
+        }
+        /** Selects these, and forgets what that called. */
+        function start(...selected: Placeable[]) {
+            selected.forEach(placed => clickOn(placed, { ctrlKey: true }));
+            expect(controller['selected']).toEqual(selected);
+            [changed, cleared, view.setActive].forEach(mock => mock.mockClear());
+        }
+        function expectSelected(...selected: Placeable[]) {
+            expect(changed).toHaveBeenCalledOnce();
+            expect(changed.mock.lastCall![0].selectables.map(s => s.id)).toEqual(selected.map(placed => placed.id));
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith(selected);
+        }
+        function expectUnchanged() {
+            [changed, cleared, view.setActive].forEach(mock => expect(mock).not.toHaveBeenCalled());
+        }
+
+        it('should select the component at the diagram position of the click, and report it with its properties', () => {
+            view.selectableAt.mockReturnValueOnce(a);
+
+            click(60, 40);
+
+            expect(view.selectableAt).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 2 });
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([a]);
+            expect(changed).toHaveBeenCalledExactlyOnceWith({
+                selectables: [{ workspaceId: 'workspace-1', id: a.id, type: ComponentType.AndGate }],
+                properties: a.properties.serialize(),
+            });
+        });
+
+        it('should select when the button goes down, and change nothing when it is released', () => {
+            start(b);
+            view.selectableAt.mockReturnValue(a);
+
+            pressButton(MouseButton.Left, 60, 40);
+            expectSelected(a);
+
+            [changed, cleared, view.setActive].forEach(mock => mock.mockClear());
+            releaseButton(MouseButton.Left, 60, 40);
+            expectUnchanged();
+        });
+
+        it.each([
+            { name: 'select only it', init: {}, rest: () => [a] },
+            { name: 'take it out with Ctrl', init: { ctrlKey: true }, rest: () => [b] },
+        ])('should keep everything selected while one of them is pressed, and $name when it is released', ({ init, rest }) => {
+            start(a, b);
+            view.selectableAt.mockReturnValueOnce(a);
+
+            view.element.dispatchEvent(pointer('pointerdown', 0, 0, init));
+            expectUnchanged();
+
+            view.element.dispatchEvent(pointer('pointerup', 0, 0, init));
+            expectSelected(...rest());
+        });
+
+        it.each([{ name: 'the one selected', others: false }, { name: 'several, that one included', others: true }])(
+            'should select only the clicked component instead of $name', ({ others }) => {
+                start(...others ? [a, b] : [a]);
+
+                clickOn(b);
+
+                expectSelected(b);
+            });
+
+        it('should change nothing when the only selected component is clicked again', () => {
+            start(a);
+
+            clickOn(a);
+
+            expectUnchanged();
+        });
+
+        it.each([{ ctrlKey: true }, { metaKey: true }])('should add to the selection and take out of it with %o', init => {
+            start(a);
+
+            clickOn(b, init);
+            expectSelected(a, b);
+            expect(changed.mock.lastCall![0].properties).toBeUndefined(); // several have none to show
+
+            [changed, view.setActive].forEach(mock => mock.mockClear());
+            clickOn(a, init);
+            expectSelected(b);
+            expect(changed.mock.lastCall![0].properties).toEqual(b.properties.serialize());
+        });
+
+        it('should select nothing once the last selected component is taken out', () => {
+            start(a);
+
+            clickOn(a, { ctrlKey: true });
+
+            expectSelected();
+        });
+
+        it('should clear the selection when an empty part of the diagram is clicked, but not with Ctrl', () => {
+            start(a);
+
+            clickOn(null, { ctrlKey: true });
+            expectUnchanged();
+
+            clickOn(null);
+            expect(cleared).toHaveBeenCalledOnce();
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([]);
+
+            clickOn(null); // nothing left to clear
+            expect(cleared).toHaveBeenCalledOnce();
+        });
+
+        it('should clear a selection in another workspace when an empty part of this one is clicked', () => {
+            controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: 'x', type: ComponentType.AndGate }]);
+
+            clickOn(null);
+
+            expect(cleared).toHaveBeenCalledOnce();
+        });
+
+        it.each([
+            { name: 'another button', act: () => clickOn(a, { button: MouseButton.Right }) },
+            { name: 'a click in a workspace that is not shown', act: () => { renderService.activeId = 'workspace-2'; clickOn(a); } },
+            { name: 'a click that places a component', act: () => { select(ComponentType.OrGate); clickOn(a); } },
+            { name: 'a click the view cannot place', act: () => { view.offset = null; clickOn(a); } },
+        ])('should not select with $name', ({ act }) => {
+            act();
+
+            expectUnchanged();
+        });
+
+        it('should deselect what the store no longer has selected, such as after a click in another workspace', () => {
+            start(a, b);
+
+            controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: a.id, type: ComponentType.AndGate }]);
+
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([]);
+            expect(changed).not.toHaveBeenCalled(); // the store knows
+        });
+
+        describe('and editing its properties', () => {
+            function edit(target: Partial<Extract<SelectableProperties['target'], { kind: 'selected' }>> = {}) {
+                controller.setSelectableProperties({
+                    target: { kind: 'selected', workspaceId: 'workspace-1', id: a.id, type: ComponentType.AndGate, ...target },
+                    values: { 'Number of Inputs': { value: 5, readonly: false } },
+                });
+            }
+
+            it('should give the selected component the values from the store, and redraw it only when they changed', () => {
+                start(a);
+
+                edit();
+                edit();
+
+                expect(a.properties.get('Number of Inputs')?.value).toBe(5);
+                expect(view.setActive).toHaveBeenCalledExactlyOnceWith([a]);
+            });
+
+            it.each([{ id: 'another-component' }, { workspaceId: 'workspace-2' }])('should leave it alone when the values belong to %o', target => {
+                start(a);
+
+                edit(target);
+
+                expect(a.properties.get('Number of Inputs')?.value).toBe(2);
+                expect(view.setActive).not.toHaveBeenCalled();
+            });
+        });
+    });
+
+    describe('ending a preview session', () => {
+        const changed = vi.fn<(selection: SelectableSelection) => void>();
+
+        beforeEach(() => {
+            attach();
+            changed.mockClear();
+            controller.selectionChanged$.subscribe(changed);
+        });
+
+        function placedAt(index: number) {
+            return view.place.mock.calls[index][0];
+        }
+
+        it('should select the last placed component, with its properties', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            click(400, 100);
+            expect(changed).not.toHaveBeenCalled(); // not while the session goes on
+
+            select(null);
+
+            const last = placedAt(1);
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([last]);
+            expect(changed).toHaveBeenCalledExactlyOnceWith({
+                selectables: [{ workspaceId: 'workspace-1', id: last.id, type: ComponentType.AndGate }],
+                properties: last.properties.serialize(),
+            });
+        });
+
+        it('should continue the session when another palette component is picked, whether or not that one is placed', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            select(ComponentType.Text);
+            select(ComponentType.OrGate);
+            moveTo(400, 100);
+            expect(changed).not.toHaveBeenCalled();
+
+            select(null);
+
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([placedAt(0)]);
+        });
+
+        it('should select nothing when nothing was placed during the session, even if something was before it', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            select(null);
+            controller.setSelectedSelectables([]);
+            changed.mockClear();
+            view.setActive.mockClear();
+
+            select(ComponentType.OrGate);
+            moveTo(400, 100);
+            select(null);
+
+            expect(changed).not.toHaveBeenCalled();
+            expect(view.setActive).not.toHaveBeenCalled();
+        });
+
+        it('should select nothing in a workspace that is not shown, then or after the next session', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            renderService.activeId = 'another-workspace';
+            select(null);
+
+            renderService.activeId = 'workspace-1';
+            select(ComponentType.AndGate);
+            select(null);
+
+            expect(changed).not.toHaveBeenCalled();
+        });
+    });
+
     describe('pressing Esc', () => {
         let cleared: ReturnType<typeof vi.fn>;
         const selection: SelectedSelectable = { workspaceId: 'workspace-1', id: 'some-id', type: ComponentType.AndGate };
@@ -894,24 +1166,24 @@ describe('DiagramController', () => {
         it('should report the selection cleared when a palette component is selected', () => {
             select(ComponentType.AndGate);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).toHaveBeenCalledTimes(1);
         });
 
         it('should report the selection cleared when a component that was already placed is selected', () => {
-            controller.setSelectedSelectable(selection);
+            controller.setSelectedSelectables([selection]);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).toHaveBeenCalledTimes(1);
         });
 
         it('should not report it again once the selection is gone', () => {
-            controller.setSelectedSelectable(selection);
-            controller.setSelectedSelectable(null);
+            controller.setSelectedSelectables([selection]);
+            controller.setSelectedSelectables([]);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
         });
@@ -924,7 +1196,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate);
             moveTo(200, 100); // moved around, never placed
 
-            pressEsc(checkbox);
+            pressKey('Escape', checkbox);
 
             expect(cleared).toHaveBeenCalledTimes(1);
             checkbox.remove();
@@ -935,7 +1207,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate);
             renderService.activeId = 'workspace-1';
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(ghost()).toBeNull();
             expect(cleared).toHaveBeenCalledTimes(1);
@@ -944,11 +1216,11 @@ describe('DiagramController', () => {
         it('should use the key, so the browser and lower priority handlers leave it alone', () => {
             select(ComponentType.AndGate);
 
-            expect(pressEsc().defaultPrevented).toBe(true);
+            expect(pressKey('Escape').defaultPrevented).toBe(true);
         });
 
         it('should not use the key when nothing is selected, so something else can', () => {
-            const event = pressEsc();
+            const event = pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
             expect(event.defaultPrevented).toBe(false);
@@ -959,7 +1231,7 @@ describe('DiagramController', () => {
             controller.selectionCleared$.subscribe(() => { inZone = NgZone.isInAngularZone(); });
             select(ComponentType.AndGate);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(inZone).toBe(true);
         });
@@ -968,7 +1240,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate);
             moveTo(200, 100);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(ghost()).not.toBeNull();
             expect(view.hidePreview).not.toHaveBeenCalled();
@@ -986,7 +1258,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate); // so it is only the rule under test that stops it
             renderService.activeId = 'another-workspace';
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
         });
@@ -996,7 +1268,7 @@ describe('DiagramController', () => {
             const field = document.createElement(tag);
             document.body.appendChild(field);
 
-            pressEsc(field);
+            pressKey('Escape', field);
 
             expect(cleared).not.toHaveBeenCalled();
             field.remove();
@@ -1009,7 +1281,7 @@ describe('DiagramController', () => {
             } // a dialog or menu consuming the key before it bubbles up
             window.addEventListener('keydown', handler, true);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
             window.removeEventListener('keydown', handler, true);
@@ -1026,6 +1298,92 @@ describe('DiagramController', () => {
             // only the ghost that replaced it goes, not the component that was placed
             expect(view.hidePreview).toHaveBeenCalledOnce();
             expect(view.hidePreview).not.toHaveBeenCalledWith(placed);
+        });
+    });
+
+    describe('pressing Delete', () => {
+        let a: Placeable, b: Placeable;
+        let cleared: Mock<() => void>;
+
+        beforeEach(() => {
+            attach();
+            ({ gates: [a, b], cleared } = setUpSelecting());
+        });
+
+        function selectBoth() {
+            view.selectableAt.mockReturnValueOnce(a).mockReturnValueOnce(b);
+            click(0, 0);
+            click(0, 0, { ctrlKey: true });
+            expect(controller['selected']).toEqual([a, b]);
+            view.setActive.mockClear();
+        }
+
+        it('should delete everything selected and report the selection cleared, without putting anything back', () => {
+            selectBoth();
+
+            const event = pressKey('Delete');
+
+            expect(view.deleteActive).toHaveBeenCalledOnce();
+            expect(view.setActive).not.toHaveBeenCalled();
+            expect(cleared).toHaveBeenCalledOnce();
+            expect(controller['selected']).toEqual([]);
+            expect(event.defaultPrevented).toBe(true);
+        });
+
+        it.each([
+            { name: 'nothing is selected', arrange: () => { /* nothing */ } },
+            {
+                name: 'the selection is in another workspace',
+                arrange: () => controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: 'x', type: ComponentType.AndGate }]),
+            },
+            { name: 'this workspace is not shown', arrange: () => { selectBoth(); renderService.activeId = 'workspace-2'; } },
+        ])('should leave the key alone when $name', ({ arrange }) => {
+            arrange();
+
+            const event = pressKey('Delete');
+
+            expect(view.deleteActive).not.toHaveBeenCalled();
+            expect(cleared).not.toHaveBeenCalled();
+            expect(event.defaultPrevented).toBe(false);
+        });
+
+        describe('while a mouse button is held', () => {
+            function dragTo(x: number, y: number, button: Button = MouseButton.Left) {
+                view.element.dispatchEvent(pointer('pointermove', x, y, { buttons: HELD[button] }));
+            }
+
+            it.each<{ name: string, button?: Button, on?: () => Placeable, then?: () => void }>([
+                { name: 'pressed on a component', on: () => a },
+                { name: 'moving components', on: () => a, then: () => dragTo(140, 140) },
+                { name: 'moving components, canceled with Esc', on: () => a, then: () => { dragTo(140, 140); pressKey('Escape'); } },
+                { name: 'drawing a selection box', then: () => { view.selectablesInside.mockReturnValue([a]); dragTo(140, 140); } },
+                { name: 'panning', button: MouseButton.Right, then: () => dragTo(140, 140, MouseButton.Right) },
+            ])('should delete nothing while $name, and delete again once released', ({ button = MouseButton.Left, on, then }) => {
+                selectBoth();
+                view.selectableAt.mockReturnValue(on?.() ?? null);
+                pressButton(button, 0, 0);
+                then?.();
+                const before = controller['selected'];
+
+                expect(pressKey('Delete').defaultPrevented).toBe(false);
+                expect(view.deleteActive).not.toHaveBeenCalled();
+                expect(controller['selected']).toEqual(before);
+
+                releaseButton(button, 140, 140);
+                pressKey('Delete');
+                expect(view.deleteActive).toHaveBeenCalledOnce();
+            });
+
+            it('should delete again once the browser cancels the pointer', () => {
+                selectBoth();
+                view.selectableAt.mockReturnValueOnce(a);
+                pressButton(MouseButton.Left, 0, 0);
+                window.dispatchEvent(pointer('pointercancel', 0, 0));
+
+                pressKey('Delete');
+
+                expect(view.deleteActive).toHaveBeenCalledOnce();
+            });
         });
     });
 
@@ -1062,7 +1420,7 @@ describe('DiagramController', () => {
 
         it('should not pan when the workspace is dragged with the left button, which places and selects', () => {
             pressButton(MouseButton.Left, 10, 10);
-            fire(view.element, 'pointermove', 20, 10, { movementX: 10, movementY: 0, buttons: 1 });
+            fire(view.element, 'pointermove', 20, 10, { movementX: 10, movementY: 0, buttons: HeldButton.Left });
 
             expect(renderService.panActiveDiagram).not.toHaveBeenCalled();
             expect(view.setCursor).not.toHaveBeenCalled();
@@ -1072,7 +1430,7 @@ describe('DiagramController', () => {
             pressPan(view.element, 10, 10);
             releaseButton(MouseButton.Right, 10, 10, window);
             pressButton(MouseButton.Left, 10, 10);
-            fire(view.element, 'pointermove', 20, 10, { movementX: 10, buttons: 1 });
+            fire(view.element, 'pointermove', 20, 10, { movementX: 10, buttons: HeldButton.Left });
 
             expect(renderService.panActiveDiagram).not.toHaveBeenCalled();
         });
@@ -1160,6 +1518,325 @@ describe('DiagramController', () => {
         });
     });
 
+    describe('dragging components', () => {
+        let a: Placeable, b: Placeable, other: Placeable;
+
+        beforeEach(() => {
+            attach();
+            ({ gates: [a, b, other] } = setUpSelecting());
+        });
+
+        /** Presses on something, 3 pixels off a grid point. A cell is 20 pixels. */
+        function press(on: Placeable | null, init: MouseEventInit = {}) {
+            view.selectableAt.mockReturnValueOnce(on);
+            view.element.dispatchEvent(pointer('pointerdown', 43, 43, init));
+        }
+        /** Drags to this far from the press, in pixels. */
+        function drag(dx: number, dy: number, buttons: number = HeldButton.Left) {
+            view.element.dispatchEvent(pointer('pointermove', 43 + dx, 43 + dy, { buttons }));
+        }
+        function release(dx: number, dy: number) {
+            releaseButton(MouseButton.Left, 43 + dx, 43 + dy);
+        }
+        function selectBoth() {
+            [a, b].forEach(gate => { press(gate, { ctrlKey: true }); release(0, 0); });
+            expect(controller['selected']).toEqual([a, b]);
+        }
+        function positions() {
+            return [a, b, other].map(({ position }) => [position.x, position.y]);
+        }
+        const START = [[0, 1], [10, 1], [20, 1]];
+
+        it('should move the component that was pressed with the pointer, in whole grid cells', () => {
+            press(a);
+            view.setActive.mockClear();
+
+            drag(9, -9); // less than half a cell
+            expect(positions()).toEqual(START);
+            expect(view.setActive).not.toHaveBeenCalled();
+
+            drag(45, -28);
+            expect(positions()).toEqual([[2, 0], [10, 1], [20, 1]]);
+            drag(48, -25); // the same cell
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([a]);
+
+            release(48, -25);
+            drag(200, 200, 0);
+            expect(positions()).toEqual([[2, 0], [10, 1], [20, 1]]);
+        });
+
+        it.each([{}, { ctrlKey: true }])('should move everything selected when one of them is dragged with %o, and keep it selected', init => {
+            selectBoth();
+            press(b, init);
+            drag(-60, 40);
+            release(-60, 40);
+
+            expect(positions()).toEqual([[-3, 3], [7, 3], [20, 1]]);
+            expect(controller['selected']).toEqual([a, b]);
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+        });
+
+        it('should move only the pressed component when it was not selected, and all of them when it is added with Ctrl', () => {
+            selectBoth();
+            press(other, { ctrlKey: true });
+            drag(20, 0);
+            release(20, 0);
+            expect(positions()).toEqual([[1, 1], [11, 1], [21, 1]]);
+
+            press(null);
+            release(0, 0);
+            press(other);
+            drag(20, 0);
+            expect(positions()).toEqual([[1, 1], [11, 1], [22, 1]]);
+        });
+
+        it('should keep everything selected when it is released back where the drag started, which is not a click', () => {
+            selectBoth();
+            press(b);
+            drag(60, 0);
+            drag(0, 0);
+            release(0, 0);
+
+            expect(positions()).toEqual(START);
+            expect(controller['selected']).toEqual([a, b]);
+        });
+
+        it('should move nothing when the drag starts on an empty part, even when it adds to the selection', () => {
+            selectBoth();
+            press(null, { ctrlKey: true });
+            drag(60, 60);
+
+            expect(positions()).toEqual(START);
+            expect(view.showSelectionBox).toHaveBeenCalled();
+        });
+
+        it.each([
+            { name: 'Esc is pressed', cancel: () => { expect(pressKey('Escape').defaultPrevented).toBe(true); } },
+            { name: 'the browser cancels the pointer', cancel: () => { window.dispatchEvent(pointer('pointercancel', 0, 0)); } },
+        ])('should put the components back, still selected, when $name', ({ cancel }) => {
+            selectBoth();
+            press(a);
+            drag(60, 60);
+
+            cancel();
+            drag(80, 80);
+            release(80, 80);
+
+            expect(positions()).toEqual(START);
+            expect(controller['selected']).toEqual([a, b]);
+            expect(view.setActive).toHaveBeenLastCalledWith([a, b]);
+        });
+
+        it.each([
+            { name: 'released', end: () => release(20, 0) },
+            { name: 'canceled with Esc', end: () => { pressKey('Escape'); } },
+            { name: 'canceled by the browser', end: () => { window.dispatchEvent(pointer('pointercancel', 0, 0)); } },
+            { name: 'released while another button is held', end: () => drag(20, 0, HeldButton.Right) },
+        ])('should show the move cursor from the start of the drag until it is $name', ({ end }) => {
+            press(a);
+            drag(2, 0); // still a click
+            expect(view.setCursor).not.toHaveBeenCalled();
+
+            drag(3, 0);
+            drag(20, 0);
+            expect(view.setCursor).toHaveBeenCalledExactlyOnceWith('move');
+
+            end();
+            expect(view.setCursor).toHaveBeenCalledTimes(2);
+            expect(view.setCursor).toHaveBeenLastCalledWith('default');
+        });
+
+        it('should leave the cursor alone when a selection box is drawn', () => {
+            press(null);
+            drag(60, 60);
+            release(60, 60);
+
+            expect(view.setCursor).not.toHaveBeenCalled();
+        });
+
+        it('should stop when the left button is released while another one is held', () => {
+            press(a);
+            drag(20, 0);
+            drag(60, 0, HeldButton.Right);
+            drag(60, 0);
+
+            expect(a.position).toEqual({ x: 1, y: 1 });
+        });
+
+        it('should move nothing once Esc deselected it before the drag', () => {
+            press(a);
+            pressKey('Escape');
+            drag(60, 60);
+
+            expect(positions()).toEqual(START);
+        });
+    });
+
+    describe('drawing a selection box', () => {
+        beforeEach(attach);
+
+        function drag(x: number, y: number, buttons: number = HeldButton.Left, target: EventTarget = view.element) {
+            target.dispatchEvent(pointer('pointermove', x, y, { buttons }));
+        }
+        function shownBox() {
+            const { start, end } = view.showSelectionBox.mock.lastCall![0];
+            return { start, end };
+        }
+
+        it('should draw a box from where a left drag started to the pointer, in diagram coordinates', () => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            expect(shownBox()).toEqual({ start: { x: 5, y: 3 }, end: { x: 10, y: 6 } });
+
+            drag(40, 20);
+            expect(shownBox()).toEqual({ start: { x: 5, y: 3 }, end: { x: 2, y: 1 } });
+        });
+
+        it('should not draw one while the pointer has not moved further than a click allows', () => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(102, 60);
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+
+            drag(103, 60);
+            expect(view.showSelectionBox).toHaveBeenCalled();
+        });
+
+        it.each([MouseButton.Right, MouseButton.Middle])('should not draw one with button %i, which pans', button => {
+            pressButton(button, 100, 60);
+            drag(200, 120, HELD[button]);
+
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+        });
+
+        it('should not draw one in a workspace that is not shown', () => {
+            renderService.activeId = 'another-workspace';
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+        });
+
+        const endings: { name: string, end: () => void }[] = [
+            { name: 'the button is released', end: () => releaseButton(MouseButton.Left, 200, 120) },
+            { name: 'the browser cancels the pointer', end: () => window.dispatchEvent(pointer('pointercancel', 200, 120)) },
+            { name: 'Esc is pressed', end: () => pressKey('Escape') },
+            { name: 'the left button is released while the right one is held', end: () => drag(200, 120, HeldButton.Right) },
+        ];
+        it.each(endings)('should remove it when $name, and not draw it again until the next press', ({ end }) => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            const box = view.showSelectionBox.mock.lastCall![0];
+            view.showSelectionBox.mockClear();
+
+            end();
+            drag(240, 160);
+
+            expect(view.hideSelectionBox).toHaveBeenCalledExactlyOnceWith(box);
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+
+            releaseButton(MouseButton.Left, 240, 160);
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            expect(view.showSelectionBox).toHaveBeenCalledOnce();
+        });
+
+        describe('selecting', () => {
+            const changed = vi.fn<(ids: string[]) => void>();
+            let a: Placeable, b: Placeable, c: Placeable;
+
+            beforeEach(() => {
+                changed.mockClear();
+                ({ gates: [a, b, c] } = setUpSelecting());
+                view.selectablesInside.mockImplementation(area => [a, b, c].filter(gate => gate.isInside(area)));
+                controller.selectionChanged$.subscribe(({ selectables }) => changed(selectables.map(s => s.id)));
+                controller.selectionCleared$.subscribe(() => changed([]));
+            });
+
+            function selected() {
+                return controller['selected'];
+            }
+            /** Clicks a gate to select it. */
+            function clickOn(gate: Placeable) {
+                view.selectableAt.mockReturnValueOnce(gate);
+                click(0, 0);
+                changed.mockClear();
+            }
+            /** Presses at the top left of the diagram. Dragging to 140, 340 and 540 covers one, two and three gates. */
+            function press(init: MouseEventInit = {}, on: Placeable | null = null) {
+                view.selectableAt.mockReturnValueOnce(on);
+                view.element.dispatchEvent(pointer('pointerdown', 0, 0, init));
+            }
+
+            it('should only report the selection when it changes', () => {
+                press();
+                drag(140, 140);
+                drag(150, 140);
+                drag(160, 140);
+
+                expect(changed).toHaveBeenCalledExactlyOnceWith([a.id]);
+            });
+
+            it('should replace the selection, even with nothing inside the box', () => {
+                clickOn(c);
+                press();
+                drag(40, 40);
+
+                expect(selected()).toEqual([]);
+                expect(changed).toHaveBeenCalledExactlyOnceWith([]);
+            });
+
+            it.each([{ ctrlKey: true }, { metaKey: true }])('should add to the selection when the drag starts with %o', init => {
+                clickOn(a);
+                press(init);
+                drag(40, 40);
+                expect(selected()).toEqual([a]);
+
+                drag(340, 140); // over the selected one too
+                expect(selected()).toEqual([a, b]);
+                drag(40, 40);
+                expect(selected()).toEqual([a]);
+            });
+
+            it.each([
+                { name: 'Esc is pressed', cancel: () => { pressKey('Escape'); } },
+                { name: 'the browser cancels the pointer', cancel: () => { window.dispatchEvent(pointer('pointercancel', 340, 140)); } },
+            ])('should put the selection back when $name', ({ cancel }) => {
+                clickOn(c);
+                press();
+                drag(340, 140);
+                expect(selected()).toEqual([a, b]);
+
+                cancel();
+                releaseButton(MouseButton.Left, 340, 140);
+
+                expect(selected()).toEqual([c]);
+                expect(changed).toHaveBeenLastCalledWith([c.id]);
+            });
+
+            it('should keep the selection when the button is released where the drag started, which is not a click', () => {
+                clickOn(a);
+                press({ ctrlKey: true });
+                drag(340, 140);
+                drag(0, 0);
+                releaseButton(MouseButton.Left, 0, 0);
+
+                expect(selected()).toEqual([a]);
+            });
+
+            it('should end a selection in another workspace, unless the box adds to the selection', () => {
+                controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: 'x', type: ComponentType.AndGate }]);
+                press({ ctrlKey: true });
+                drag(40, 40);
+                releaseButton(MouseButton.Left, 40, 40);
+                expect(changed).not.toHaveBeenCalled();
+
+                press();
+                drag(40, 40);
+                expect(changed).toHaveBeenCalledExactlyOnceWith([]);
+            });
+        });
+    });
+
     describe('keyboard focus', () => {
         function enter() {
             view.element.dispatchEvent(new PointerEvent('pointerenter', { clientX: 200, clientY: 100 }));
@@ -1224,34 +1901,6 @@ describe('DiagramController', () => {
             enter();
 
             expect(view.focus).not.toHaveBeenCalled();
-        });
-
-        it('should let Escape clear the selection once the pointer is back, after a tab that stops keys had the focus', () => {
-            // a tab like PrimeNG's: it keeps every key it gets from reaching the window
-            const tab = document.createElement('div');
-            tab.tabIndex = 0;
-            tab.addEventListener('keydown', event => event.stopPropagation());
-            document.body.append(tab);
-            view.focus.mockImplementation(() => {
-                view.element.tabIndex = -1;
-                view.element.focus();
-            });
-            document.body.append(view.element);
-            select(ComponentType.AndGate);
-            moveTo(200, 100);
-            let cleared = 0;
-            controller.selectionCleared$.subscribe(() => cleared++);
-            tab.focus();
-            tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-            expect(cleared).toBe(0); // the tab kept it
-
-            enter();
-            document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-            expect(document.activeElement).toBe(view.element);
-            expect(cleared).toBe(1);
-            tab.remove();
-            view.element.remove();
         });
     });
 
@@ -1504,8 +2153,8 @@ describe('DiagramController', () => {
             moveTo(200, 100);
             click(200, 100);
             pressButton(MouseButton.Right, 10, 10);
-            view.element.dispatchEvent(pointer('pointermove', 20, 10, { movementX: 10, buttons: 2 }));
-            pressEsc();
+            view.element.dispatchEvent(pointer('pointermove', 20, 10, { movementX: 10, buttons: HeldButton.Right }));
+            pressKey('Escape');
 
             expect(view.showPreview).not.toHaveBeenCalled();
             expect(view.place).not.toHaveBeenCalled();

@@ -10,6 +10,9 @@ export type MouseButton = 'left' | 'right' | 'middle';
 export type PanButton = 'right' | 'middle';
 export const PAN_BUTTONS: readonly PanButton[] = ['right', 'middle'];
 
+/** The palette's categories, by the names it shows. */
+export type PaletteCategory = 'Gates' | 'I/O' | 'Decorations';
+
 export interface DragOptions {
     /** The button to drag with. */
     button?: MouseButton;
@@ -83,7 +86,7 @@ export class DiagramWorkspace {
     }
 
     /** Picks a component in the palette, so that it is waiting to be placed. */
-    async pickPaletteComponent(type = 'AndGate', category: 'Gates' | 'I/O' | 'Decorations' = 'Gates'): Promise<void> {
+    async pickPaletteComponent(type = 'AndGate', category: PaletteCategory = 'Gates'): Promise<void> {
         await this.palette.sidebar.open('components');
         await this.palette.expand(category);
         await this.palette.clickTile(type);
@@ -100,20 +103,38 @@ export class DiagramWorkspace {
 
     /**
      * Picks a component and places it at a point relative to the middle of the workspace, then presses Escape so
-     * nothing is left following the mouse.
+     * nothing is left following the mouse, and again so it isn't left selected.
      */
-    async place(offset: Point = { x: 0, y: 0 }, type = 'AndGate'): Promise<void> {
-        await this.pickPaletteComponent(type);
+    async place(offset: Point = { x: 0, y: 0 }, type = 'AndGate', category: PaletteCategory = 'Gates'): Promise<void> {
+        await this.pickPaletteComponent(type, category);
         await this.placePicked(offset);
     }
 
-    /** Places the picked component at a point relative to the middle of the workspace, then presses Escape. */
+    /** Places an AND gate and an Input next to each other: one component on each of the regular component layers. */
+    async placeGateAndInput(gate: Point = { x: -100, y: 0 }, input: Point = { x: 100, y: 0 }): Promise<void> {
+        await this.place(gate);
+        await this.place(input, 'Input', 'I/O');
+    }
+
+    /** What is drawn on the regular component layers, and on the one selected components are on. */
+    async drawn(): Promise<Record<'component' | 'io' | 'active', Drawn | null>> {
+        await settle(this.page);
+        const [component, io, active] = await Promise.all(
+            (['component', 'io', 'activeComponent'] as const).map(name => this.layer(name).drawn()));
+        return { component, io, active };
+    }
+
+    /**
+     * Places the picked component at a point relative to the middle of the workspace, then presses Escape twice: the
+     * first ends the placement, which selects the component, and the second deselects it.
+     */
     async placePicked(offset: Point = { x: 0, y: 0 }): Promise<void> {
         // come in from the side, so the ghost is shown before the click
         await this.moveFromCenterTo({ x: offset.x - 30, y: offset.y - 30 });
         await this.clickFromCenterAt(offset);
         await this.page.keyboard.press('Escape');
         await expect(this.palette.checkedCheckboxes).toHaveCount(0);
+        await this.page.keyboard.press('Escape');
         await settle(this.page);
     }
 
