@@ -2,6 +2,7 @@ import { createFeature, createReducer, createSelector, on } from "@ngrx/store";
 import type { PaletteComponentsState } from "./state";
 import { PaletteComponentCategories } from "./state";
 import * as actions from './actions';
+import { closeWorkspace } from '../workspace/actions';
 import * as functions from './reducer-functions';
 import { ComponentType } from "../../models/components/Component";
 import { toOrderedList } from "../../models/Property";
@@ -70,6 +71,11 @@ export const componentsReducer = createReducer(
         actions.updateSelectableProperty,
         (state, { field, value }): PaletteComponentsState =>
             functions.updateSelectableProperty(state, field, value)
+    ),
+    on(
+        closeWorkspace,
+        (state, { workspaceId }): PaletteComponentsState =>
+            functions.clearSelectionIn(state, workspaceId)
     ),
 );
 

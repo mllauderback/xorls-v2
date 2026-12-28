@@ -73,6 +73,14 @@ export function clearSelection(state: PaletteComponentsState): PaletteComponents
     };
 }
 
+/**
+ * Deselects the placed component if it is in the given workspace, because the workspace is closing. Returns the same
+ * state object otherwise: a component selected in another workspace stays selected, and so does a palette component.
+ */
+export function clearSelectionIn(state: PaletteComponentsState, workspaceId: string): PaletteComponentsState {
+    return state.selectedSelectable?.workspaceId === workspaceId ? clearSelection(state) : state;
+}
+
 /** Shows the properties a workspace reported for the component it is previewing or has selected. */
 export function setSelectableProperties(state: PaletteComponentsState, selectableProperties: SelectableProperties): PaletteComponentsState {
     return {

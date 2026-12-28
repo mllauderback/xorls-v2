@@ -9,6 +9,8 @@ import { DraggableTabComponent, XorlsTabviewComponent } from "../xorls-tabview/x
 import { DiagramWorkspaceContainerComponent } from "../workspaces-types/diagram-workspace/container/diagram-workspace.container.component";
 import type { Workspace } from "../workspaces-types/workspaceType";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { Store } from "@ngrx/store";
+import * as workspaceActions from "../../store/workspace/actions";
 
 @Component({
     selector: 'app-workspace-tabs',
@@ -30,6 +32,7 @@ export class WorkspaceTabsComponent implements OnInit, AfterViewInit, OnDestroy 
     private renderService = inject(RenderService);
     private destroyRef = inject(DestroyRef);
     private cdr = inject(ChangeDetectorRef);
+    private store = inject(Store);
     protected startIndex = 0;
     protected activeTabIndex = this.startIndex;
     protected tabs: XorlsTabModel<Workspace>[] = [];
@@ -78,7 +81,8 @@ export class WorkspaceTabsComponent implements OnInit, AfterViewInit, OnDestroy 
     }
 
     protected closeTab(index: number) {
-        // console.log(index);
+        // before Angular destroys the workspace, so the store never holds a selection in one that is gone
+        this.store.dispatch(workspaceActions.closeWorkspace({ workspaceId: this.tabs[index].id }));
         this.tabs.splice(index, 1); // update tabs model to reflect UI changes
     }
 
