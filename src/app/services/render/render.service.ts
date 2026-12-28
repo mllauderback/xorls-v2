@@ -253,6 +253,17 @@ export class RenderService {
         layer.refresh(this._activeViewTransform!);
     }
 
+    /**
+     * Redraws one layer of a diagram right away instead of on the next frame. Drawing the layer something moves to
+     * before the layer it leaves means there is never a moment when neither shows it.
+     * @param id The unique id string of the diagram the layer is in
+     */
+    public redrawNow(id: string, layer: AbstractCanvasLayerComponent) {
+        layer.redrawAll();
+        const view = this.viewTransforms.get(id);
+        if (view) layer.refresh(view);
+    }
+
     public panActiveDiagram(dx: number, dy: number, viewportWidth: number, viewportHeight: number) {
         // translate and repaint
         this.activeLayers.forEach(l => {

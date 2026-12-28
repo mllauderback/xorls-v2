@@ -11,7 +11,7 @@ import { MouseButton, PointerService } from '../../../../services/pointer/pointe
 import { KeyboardService } from '../../../../services/keyboard/keyboard.service';
 import { isEditableTarget } from '../../../../services/service-helpers';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
-import { createPlaceable } from '../../../../models/components/ComponentFactory';
+import { createPlaceable, isPlaceable } from '../../../../models/components/ComponentFactory';
 import type { PaletteComponent } from '../../../../models/components/PaletteComponent';
 import type { Point } from '../../../../models/Point';
 import type { DiagramView } from './diagram-view';
@@ -75,6 +75,8 @@ export class DiagramController {
 
     /** The preview of the palette component being placed, if any. Not in app state: it only affects how it's drawn. */
     private ghost: Placeable | null = null;
+    /** What was clicked and is now on the view's active layer, if anything. */
+    private selected: Placeable | null = null;
     /** The last pointer position (client coordinates) seen over the workspace. */
     private lastPointer: Point | null = null;
     /**
@@ -127,6 +129,7 @@ export class DiagramController {
         // The store hands over a new object for every update. The ghost only changes with the kind of component.
         if (previous === current) return;
 
+        if (current) this.deselect();
         this.discardGhost();
         if (current && this.ensureGhost() && this.lastPointer) this.moveGhostTo(this.lastPointer);
     }
@@ -171,7 +174,8 @@ export class DiagramController {
      * @returns True if there was a selection to clear. Otherwise Esc is left for whatever else wants it.
      */
     private onEscape(): boolean {
-        if (!this.paletteComponent && !this.selectedSelectable) return false;
+        if (!this.paletteComponent && !this.selectedSelectable && !this.selected) return false;
+        this.deselect();
         this.selectionCleared$.next();
         return true;
     }
@@ -293,13 +297,28 @@ export class DiagramController {
     }
 
     /**
-     * Selects the placed selectable under the pointer, if there is one. For now that only logs it.
+     * Selects the placed component or decoration under the pointer, which moves it to the active layer. Whatever was
+     * selected before is deselected, also when there is nothing under the pointer.
      * @param pointer Pointer position in client coordinates
      */
     private selectAt(pointer: Point) {
         const point = this.view!.clientToDiagram(pointer);
-        const selectable = point && this.view!.selectableAt(point);
-        if (selectable) console.log('Selected:', selectable);
+        if (!point) return;
+        const selectable = this.view!.selectableAt(point);
+        if (selectable === this.selected) return;
+
+        this.deselect();
+        if (!isPlaceable(selectable)) return;
+        this.selected = selectable;
+        this.view!.activate(selectable);
+        console.log('Selected:', selectable);
+    }
+
+    /** Deselects what is selected, if anything, which moves it back to its own layer. */
+    private deselect() {
+        if (!this.selected) return;
+        this.selected = null;
+        this.view!.deactivate();
     }
 
     /** Dragging with a pan button (right or middle) pans the diagram. A left drag doesn't. */

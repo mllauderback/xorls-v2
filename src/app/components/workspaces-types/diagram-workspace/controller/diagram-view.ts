@@ -40,6 +40,15 @@ export interface DiagramView {
     place(placed: Placeable): void;
 
     /**
+     * Moves a placed component or decoration from its own layer to the active one, where it is drawn as selected. Only one
+     * is there at a time, so any other goes back first.
+     */
+    activate(placed: Placeable): void;
+
+    /** Moves what was activated back to its own layer, to the same place in the drawing order. Does nothing if nothing was. */
+    deactivate(): void;
+
+    /**
      * The placed selectable at a point: the one shown on top, if there are several.
      *
      * @param point The point, in diagram coordinates

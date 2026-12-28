@@ -13,8 +13,8 @@ import { AbstractCanvasLayerComponent } from "./abstract-canvas-layer.component"
 export abstract class SelectableCanvasLayerComponent extends AbstractCanvasLayerComponent {
     private selectableIndex = new SelectableIndex();
 
-    override add(drawable: Drawable) {
-        super.add(drawable);
+    override add(drawable: Drawable, index?: number) {
+        super.add(drawable, index);
         if (drawable instanceof Selectable) this.selectableIndex.add(drawable);
     }
 
@@ -35,6 +35,10 @@ export abstract class SelectableCanvasLayerComponent extends AbstractCanvasLayer
      * @returns The selectable, or null if there is none
      */
     selectableAt(point: Point): Selectable | null {
-        return this.selectableIndex.at(point);
+        const found = this.selectableIndex.allAt(point);
+        if (found.length <= 1) return found[0] ?? null;
+        // later in the drawable list is drawn over earlier
+        const topIndex = Math.max(...found.map(selectable => this.drawableList.indexOf(selectable as Selectable & Drawable)));
+        return this.drawableList[topIndex] as Selectable & Drawable;
     }
 }

@@ -35,8 +35,9 @@ export class ComponentCanvasLayerComponent extends SelectableCanvasLayerComponen
             this.clearOffscreenCanvas();
             this.clearCanvas();
         }
-        // if (updateDrawables.length === 0 && !this.forceRepaint) return;
-        if (updateDrawables.length > 0) {
+        // After a clear, the cached image must be replaced even if nothing is left to draw (e.g. the last
+        // drawable was removed). Otherwise the next repaint, such as a pan, would bring the removed drawable back.
+        if (updateDrawables.length > 0 || this.forceClearAll) {
             this.offscreenContext.strokeStyle = 'black';
             this.offscreenContext.lineWidth = pixelsToDiagram(this.renderService.STANDARD_LINE_WIDTH, drawState);
             this.offscreenContext.beginPath();
