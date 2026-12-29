@@ -8,7 +8,7 @@ import { IOCanvasLayerComponent } from "../../../canvas-layers/io-canvas-layer/i
 import { WireCanvasLayerComponent } from "../../../canvas-layers/wire-canvas-layer/wire-canvas-layer.component";
 import { ActiveComponentCanvasLayerComponent } from "../../../canvas-layers/active-component-canvas-layer/active-component-canvas-layer.component";
 import { ActiveWireCanvasLayerComponent } from "../../../canvas-layers/active-wire-canvas-layer/active-wire-canvas-layer.component";
-import { MouseActiveCanvasLayerComponent } from "../../../canvas-layers/mouse-active-canvas-layer/mouse-active-canvas-layer.component";
+import { ActiveMouseCanvasLayerComponent } from '../../../canvas-layers/mouse-active-canvas-layer/active-mouse-canvas-layer.component';
 import { RenderService } from '../../../../services/render/render.service';
 import { canvasToDiagram } from '../../../../services/render/view-transform';
 import type { AbstractCanvasLayerComponent } from '../../../canvas-layers/abstract-canvas-layer.component';
@@ -28,7 +28,15 @@ import type { DiagramView } from '../controller/diagram-view';
  */
 @Component({
     selector: 'app-diagram-workspace-presenter',
-    imports: [GridCanvasLayerComponent, ComponentCanvasLayerComponent, IOCanvasLayerComponent, WireCanvasLayerComponent, ActiveComponentCanvasLayerComponent, ActiveWireCanvasLayerComponent, MouseActiveCanvasLayerComponent],
+    imports: [
+        GridCanvasLayerComponent,
+        ComponentCanvasLayerComponent,
+        IOCanvasLayerComponent,
+        WireCanvasLayerComponent,
+        ActiveComponentCanvasLayerComponent,
+        ActiveWireCanvasLayerComponent,
+        ActiveMouseCanvasLayerComponent
+    ],
     templateUrl: './diagram-workspace.presenter.component.html',
     // tabindex -1: focus() can give it the keyboard focus, but Tab doesn't stop on it
     host: { tabindex: '-1' },
@@ -51,7 +59,7 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
     @ViewChild('io') ioCanvasLayerComponent!: IOCanvasLayerComponent;
     @ViewChild('wire') wireCanvasLayerComponent!: WireCanvasLayerComponent;
     @ViewChild('activeWire') activeWireCanvasLayerComponent!: ActiveWireCanvasLayerComponent;
-    @ViewChild('activeMouse') activeMouseCanvasLayerComponent!: MouseActiveCanvasLayerComponent;
+    @ViewChild('activeMouse') activeMouseCanvasLayerComponent!: ActiveMouseCanvasLayerComponent;
 
     /** What setActive put on the active layers. A preview is on one too, but not in here. */
     private active: Placeable[] = [];

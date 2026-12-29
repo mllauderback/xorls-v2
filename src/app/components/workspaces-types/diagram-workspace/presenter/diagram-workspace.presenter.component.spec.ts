@@ -50,8 +50,8 @@ class MockActiveWireCanvasLayerComponent {
     @Input() bground!: string;
 }
 
-@Component({ selector: 'app-mouse-active-canvas-layer', template: '' })
-class MockMouseActiveCanvasLayerComponent {
+@Component({ selector: 'app-active-mouse-canvas-layer', template: '' })
+class MockActiveMouseCanvasLayerComponent {
     @Input() zIndex!: number;
     @Input() bground!: string;
 }
@@ -100,7 +100,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                 MockWireCanvasLayerComponent,
                 MockActiveComponentCanvasLayerComponent,
                 MockActiveWireCanvasLayerComponent,
-                MockMouseActiveCanvasLayerComponent,
+                MockActiveMouseCanvasLayerComponent,
             ],
             providers: [{ provide: RenderService, useClass: MockRenderService }],
         })
@@ -113,7 +113,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                         MockWireCanvasLayerComponent,
                         MockActiveComponentCanvasLayerComponent,
                         MockActiveWireCanvasLayerComponent,
-                        MockMouseActiveCanvasLayerComponent,
+                        MockActiveMouseCanvasLayerComponent,
                     ],
                 },
             })
@@ -138,7 +138,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                 component.wireCanvasLayerComponent,
                 component.activeComponentCanvasLayerComponent,
                 component.activeWireCanvasLayerComponent,
-                component.mouseActiveCanvasLayerComponent,
+                component.activeMouseCanvasLayerComponent,
             ];
 
             // every @ViewChild resolves, so the order below can't pass on undefined layers
@@ -162,7 +162,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                 'app-wire-canvas-layer',
                 'app-active-component-canvas-layer',
                 'app-active-wire-canvas-layer',
-                'app-mouse-active-canvas-layer',
+                'app-active-mouse-canvas-layer',
             ];
             for (const sel of selectors) {
                 expect(fixture.debugElement.query(By.css(sel)), sel).toBeTruthy();
@@ -226,8 +226,8 @@ describe('DiagramWorkspacePresenterComponent', () => {
         });
 
         it('should set zIndex 6 and transparent background on the mouse-active layer', () => {
-            const inst = fixture.debugElement.query(By.directive(MockMouseActiveCanvasLayerComponent))
-                .componentInstance as MockMouseActiveCanvasLayerComponent;
+            const inst = fixture.debugElement.query(By.directive(MockActiveMouseCanvasLayerComponent))
+                .componentInstance as MockActiveMouseCanvasLayerComponent;
             expect(inst.zIndex).toBe(6);
             expect(inst.bground).toBe('transparent');
         });
@@ -258,7 +258,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
         describe('the selection box', () => {
             it('should be on the mouse active layer until it is hidden, and redrawn each time it is shown', () => {
                 const mouseActive = new FakeLayer();
-                Object.assign(component, { mouseActiveCanvasLayerComponent: mouseActive });
+                Object.assign(component, { activeMouseCanvasLayerComponent: mouseActive });
                 const box = new SelectionBox({ x: 0, y: 0 }, { x: 1, y: 1 });
 
                 component.showSelectionBox(box);

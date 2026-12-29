@@ -10,13 +10,13 @@ import { pixelsToDiagram } from '../../../services/render/view-transform';
  * The top layer: what the mouse is drawing right now, such as the selection box. Nothing on it is part of the diagram.
  */
 @Component({
-    selector: 'app-mouse-active-canvas-layer',
+    selector: 'app-active-mouse-canvas-layer',
     imports: [CommonModule],
     template: `
     <canvas #canvas (contextmenu)="$event.preventDefault()" [ngStyle]="{'z-index': zIndex, 'background': bground}"></canvas>
     `
 })
-export class MouseActiveCanvasLayerComponent extends AbstractCanvasLayerComponent {
+export class ActiveMouseCanvasLayerComponent extends AbstractCanvasLayerComponent {
     private readonly COLOR = 'blue';
     private readonly FILL_ALPHA = 0.08;
 

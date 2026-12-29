@@ -152,9 +152,13 @@ export class SelectablePropertiesPresenterComponent {
         this.emit(property, value);
     }
 
-    /** Only actual changes to editable properties go out. */
+    /**
+     * Only edits to editable properties go out. An edit back to the value shown goes out too: keys typed quickly can
+     * come in before the panel shows the last one's value, so property.value can be old. The store ignores a value
+     * it already has.
+     */
     private emit(property: PropertyListItem, value: SerializedPropertyValue) {
-        if (property.readonly || value === property.value) return;
+        if (property.readonly) return;
         this.propertyChange.emit({ field: property.field, value });
     }
 }

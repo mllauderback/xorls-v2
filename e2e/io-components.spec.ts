@@ -98,6 +98,8 @@ test.describe('IO components', () => {
                 await pick('Input');
                 await palette.setField('Bus Width', 2);
                 await palette.choose('Output Format', 'Octal');
+                // the dropdown shows the format picked a moment before the value field does: wait for the field to take it
+                await expect(valueField('Output Value')).toHaveValue('0o0');
 
                 // 9 isn't an octal digit, so it is left out, and 7 is more than 2 bits have room for: it is ignored
                 await typeValue('Output Value', '927');
@@ -109,6 +111,8 @@ test.describe('IO components', () => {
                 await pick('Input');
                 await palette.setField('Bus Width', 8);
                 await palette.choose('Output Format', 'Hex');
+                // the dropdown shows the format picked a moment before the value field does: wait for the field to take it
+                await expect(valueField('Output Value')).toHaveValue('0x00');
 
                 await typeValue('Output Value', 'g1z-F');
 
