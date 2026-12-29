@@ -40,13 +40,11 @@ export interface DiagramView {
     place(placed: Placeable): void;
 
     /**
-     * Moves a placed component or decoration from its own layer to the active one, where it is drawn as selected. Only one
-     * is there at a time, so any other goes back first. Activating the one that is already there redraws it.
+     * Makes these placed components and decorations the active ones: each is on its active layer, where it is drawn as
+     * selected. Any other goes back to its own layer, to the same place in the drawing order. The ones that stay active
+     * are redrawn.
      */
-    activate(placed: Placeable): void;
-
-    /** Moves what was activated back to its own layer, to the same place in the drawing order. Does nothing if nothing was. */
-    deactivate(): void;
+    setActive(placed: readonly Placeable[]): void;
 
     /**
      * The placed selectable at a point: the one shown on top, if there are several.

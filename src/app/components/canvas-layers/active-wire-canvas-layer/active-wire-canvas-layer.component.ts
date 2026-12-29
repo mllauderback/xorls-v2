@@ -35,7 +35,9 @@ export class ActiveWireCanvasLayerComponent extends AbstractCanvasLayerComponent
             this.clearOffscreenCanvas();
             this.clearCanvas();
         }
-        if (updateDrawables.length > 0) {
+        // After a clear, the cached image must be replaced even if nothing is left to draw (e.g. the last
+        // drawable was removed). Otherwise the next repaint, such as a pan, would bring the removed drawable back.
+        if (updateDrawables.length > 0 || this.forceClearAll) {
             this.offscreenContext.strokeStyle = 'blue';
             this.offscreenContext.lineWidth = pixelsToDiagram(this.renderService.BOLD_LINE_WIDTH, drawState);
             this.offscreenContext.beginPath();

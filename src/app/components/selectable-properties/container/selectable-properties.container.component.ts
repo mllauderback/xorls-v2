@@ -26,6 +26,7 @@ import type { PropertyListItem } from '../../../models/Property';
     <app-selectable-properties-presenter
       [type]="type$ | async"
       [properties]="(properties$ | async) ?? []"
+      [selectedCount]="(selectedCount$ | async) ?? 0"
       (propertyChange)="onPropertyChange($event)"
     ></app-selectable-properties-presenter>
   `,
@@ -38,6 +39,7 @@ export class SelectablePropertiesContainerComponent {
         map(properties => properties?.target.type ?? null)
     );
     protected properties$: Observable<PropertyListItem[]> = this.store.select(componentsFeature.selectOrderedSelectableProperties);
+    protected selectedCount$: Observable<number> = this.store.select(componentsFeature.selectSelectedCount);
 
     protected onPropertyChange({ field, value }: PropertyChange) {
         this.store.dispatch(actions.updateSelectableProperty({ field, value }));

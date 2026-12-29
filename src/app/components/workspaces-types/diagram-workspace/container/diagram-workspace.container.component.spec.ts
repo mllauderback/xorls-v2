@@ -12,7 +12,7 @@ import { DiagramController } from '../controller/diagram.controller';
 import type { DiagramView } from '../controller/diagram-view';
 import { DEFAULT_ZOOM_SETTINGS, selectWorkspaceSettings } from '../../../../store/settings/feature';
 import { selectDiagramWorkspaceState } from '../../../../store/workspace/feature';
-import { selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectable } from '../../../../store/components/feature';
+import { selectSelectableProperties, selectSelectedPaletteComponent, selectSelectedSelectables } from '../../../../store/components/feature';
 import * as componentActions from '../../../../store/components/actions';
 import * as workspaceActions from '../../../../store/workspace/actions';
 import type { SelectableProperties, SelectableSelection, SelectedSelectable } from '../../../../store/components/state';
@@ -36,12 +36,12 @@ class MockDiagramWorkspacePresenterComponent {
 class MockDiagramController {
     attach = vi.fn();
     setPaletteComponent = vi.fn();
-    setSelectedSelectable = vi.fn();
+    setSelectedSelectables = vi.fn();
     setWorkspaceSettings = vi.fn();
     setSelectableProperties = vi.fn();
     selectionCleared$ = new Subject<void>();
     propertiesLoaded$ = new Subject<SelectableProperties>();
-    selectableSelected$ = new Subject<SelectableSelection>();
+    selectionChanged$ = new Subject<SelectableSelection>();
 }
 
 const mockSettings: WorkspaceSettingsState = {} as unknown as WorkspaceSettingsState;
@@ -51,7 +51,7 @@ const mockWorkspaceState: DiagramWorkspaceState = {
     mousePosition: { x: 0, y: 0 },
 };
 
-const mockSelectedSelectable: SelectedSelectable | null = null;
+const mockSelectedSelectables: SelectedSelectable[] = [];
 
 describe('DiagramWorkspaceContainerComponent', () => {
     let component: DiagramWorkspaceContainerComponent;
@@ -67,7 +67,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
                     selectors: [
                         { selector: selectWorkspaceSettings, value: mockSettings },
                         { selector: selectDiagramWorkspaceState, value: mockWorkspaceState },
-                        { selector: selectSelectedSelectable, value: mockSelectedSelectable },
+                        { selector: selectSelectedSelectables, value: mockSelectedSelectables },
                         { selector: selectSelectedPaletteComponent, value: null },
                         { selector: selectSelectableProperties, value: null },
                     ],
@@ -197,7 +197,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
 
     describe('controller', () => {
         const paletteComponent: PaletteComponent = { type: ComponentType.AndGate, selected: true };
-        const selection: SelectedSelectable = { workspaceId: 'test-diagram-id', id: 'gate-1', type: ComponentType.AndGate };
+        const selection: SelectedSelectable[] = [{ workspaceId: 'test-diagram-id', id: 'gate-1', type: ComponentType.AndGate }];
         function presenterOf() {
             return fixture.debugElement.query(By.directive(MockDiagramWorkspacePresenterComponent))
                 .componentInstance as MockDiagramWorkspacePresenterComponent;
@@ -222,7 +222,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
 
         it('should tell the controller what the store holds from the start', () => {
             expect(controller.setPaletteComponent).toHaveBeenCalledWith(null);
-            expect(controller.setSelectedSelectable).toHaveBeenCalledWith(null);
+            expect(controller.setSelectedSelectables).toHaveBeenCalledWith([]);
             expect(controller.setWorkspaceSettings).toHaveBeenCalledWith(mockSettings);
         });
 
@@ -237,10 +237,10 @@ describe('DiagramWorkspaceContainerComponent', () => {
         });
 
         it('should tell the controller when the selected component changes', () => {
-            store.overrideSelector(selectSelectedSelectable, selection);
+            store.overrideSelector(selectSelectedSelectables, selection);
             store.refreshState();
 
-            expect(controller.setSelectedSelectable).toHaveBeenLastCalledWith(selection);
+            expect(controller.setSelectedSelectables).toHaveBeenLastCalledWith(selection);
         });
 
         it('should tell the controller when the workspace settings change, but not when they are null', () => {
@@ -261,7 +261,7 @@ describe('DiagramWorkspaceContainerComponent', () => {
         it('should not pass the selection to the presenter, which only shows the diagram', () => {
             const presenter = presenterOf() as unknown as Record<string, unknown>;
             expect('selectedPaletteComponent' in presenter).toBe(false);
-            expect('selectedSelectable' in presenter).toBe(false);
+            expect('selectedSelectables' in presenter).toBe(false);
         });
 
         it('should stop listening to the store once destroyed', () => {

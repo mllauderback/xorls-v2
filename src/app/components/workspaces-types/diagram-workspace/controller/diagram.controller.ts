@@ -27,7 +27,8 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
 /**
  * Handles what the user does in one diagram workspace: it follows the mouse and the keyboard, and decides what that
  * means. Moving the mouse previews the palette component that is waiting to be placed and a left click places it. When
- * nothing is waiting, a left click selects what was clicked. A right or middle drag pans the diagram, and Esc cancels.
+ * nothing is waiting, a left click selects what was clicked, and one with Ctrl or Cmd held adds it to the selection or
+ * takes it out. A right or middle drag pans the diagram, and Esc cancels.
  * While a pan button is held on the workspace the preview stays where it is on the diagram, so a drag carries it along
  * with the diagram instead of moving it over the diagram.
  *
@@ -42,7 +43,7 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
  * The properties panel edits the previewed or selected component through the store: the container passes the shown
  * properties in with setSelectableProperties, and the controller keeps the component in step with them. When it makes a
  * ghost that the store has no properties for yet, it reports the ghost's own through propertiesLoaded$. A placed
- * component's go out with selectableSelected$ when it is selected.
+ * component's go out with selectionChanged$ when it becomes the only one selected.
  *
  * Mouse events arrive outside the Angular zone, because moves and drags fire at display rate and only draw on a
  * canvas. Keys arrive inside it. What the controller reports can come from either, so whoever acts on it has to make
@@ -63,8 +64,11 @@ export class DiagramController {
      */
     readonly selectionCleared$ = new Subject<void>();
 
-    /** Emits when the user selected a placed component, with the properties it has then. May emit outside the Angular zone. */
-    readonly selectableSelected$ = new Subject<SelectableSelection>();
+    /**
+     * Emits when clicking placed components changed which are selected: all that are selected now, in this workspace, and
+     * the properties of the component if it is only one. May emit outside the Angular zone.
+     */
+    readonly selectionChanged$ = new Subject<SelectableSelection>();
 
     /**
      * Emits the properties of a new ghost, when the store doesn't already hold properties for a preview of its kind in
@@ -76,14 +80,15 @@ export class DiagramController {
     private workspaceId = '';
 
     private paletteComponent: PaletteComponent | null = null;
-    private selectedSelectable: SelectedSelectable | null = null;
+    /** The placed components the store says are selected, in this workspace or another. */
+    private selectedSelectables: readonly SelectedSelectable[] = [];
     /** The properties the store shows, whoever they belong to. */
     private selectableProperties: SelectableProperties | null = null;
 
     /** The preview of the palette component being placed, if any. Not in app state: it only affects how it's drawn. */
     private ghost: Placeable | null = null;
-    /** What was clicked and is now on the view's active layer, if anything. */
-    private selected: Placeable | null = null;
+    /** The placed components selected in this workspace, in the order they were selected. They are the view's active ones. */
+    private selected: Placeable[] = [];
     /** The last pointer position (client coordinates) seen over the workspace. */
     private lastPointer: Point | null = null;
     /**
@@ -141,14 +146,16 @@ export class DiagramController {
     }
 
     /**
-     * Tells the controller which component that was already placed is selected, or null when none is. When it isn't the
-     * one selected here, that one goes back to its own layer: only one is selected at a time, in all workspaces together.
+     * Tells the controller which components that were already placed are selected. Any selected here that isn't one of them
+     * goes back to its own layer: there is one selection, for all workspaces together.
      */
-    setSelectedSelectable(selectedSelectable: SelectedSelectable | null): void {
-        this.selectedSelectable = selectedSelectable;
-        if (!this.selected || (selectedSelectable?.workspaceId === this.workspaceId && selectedSelectable.id === this.selected.id)) return;
-        this.selected = null;
-        this.view!.deactivate();
+    setSelectedSelectables(selectedSelectables: readonly SelectedSelectable[]): void {
+        this.selectedSelectables = selectedSelectables;
+        const ids = new Set(selectedSelectables.filter(s => s.workspaceId === this.workspaceId).map(s => s.id));
+        const stillSelected = this.selected.filter(placed => ids.has(placed.id));
+        if (stillSelected.length === this.selected.length) return;
+        this.selected = stillSelected;
+        this.view!.setActive(stillSelected);
     }
 
     /**
@@ -161,9 +168,10 @@ export class DiagramController {
         const previewValues = this.previewValuesFor(ghost);
         if (ghost && previewValues && this.applyValues(ghost, previewValues) && this.view?.isPreviewing(ghost)) this.view.showPreview(ghost);
 
-        const selected = this.selected;
+        // the store only holds properties for a selected component when it is the only one
+        const [selected] = this.selected;
         const selectedValues = this.selectedValuesFor(selected);
-        if (selected && selectedValues && this.applyValues(selected, selectedValues)) this.view!.activate(selected);
+        if (selectedValues && this.applyValues(selected, selectedValues)) this.view!.setActive(this.selected);
     }
 
     /**
@@ -183,13 +191,13 @@ export class DiagramController {
     }
 
     /**
-     * Esc clears the selection: a pending ghost disappears, the palette is un-highlighted and a placed component is
+     * Esc clears the selection: a pending ghost disappears, the palette is un-highlighted and placed components are
      * deselected. The keyboard service already leaves out typing in a field and keys something else handled.
      *
      * @returns True if there was a selection to clear. Otherwise Esc is left for whatever else wants it.
      */
     private onEscape(): boolean {
-        if (!this.paletteComponent && !this.selectedSelectable) return false;
+        if (!this.paletteComponent && this.selectedSelectables.length === 0) return false;
         this.selectionCleared$.next();
         return true;
     }
@@ -234,7 +242,7 @@ export class DiagramController {
     }
 
     /** The values the store holds for the component selected in this workspace, if it holds any. */
-    private selectedValuesFor(selected: Placeable | null): SerializedPropertyRecord | null {
+    private selectedValuesFor(selected: Placeable | undefined): SerializedPropertyRecord | null {
         const target = this.selectableProperties?.target;
         if (!selected || target?.kind !== 'selected' || target.workspaceId !== this.workspaceId || target.id !== selected.id) return null;
         return this.selectableProperties!.values;
@@ -296,7 +304,8 @@ export class DiagramController {
         if (event.button !== MouseButton.Left || !this.isActive()) return;
         const pointer = { x: event.clientX, y: event.clientY };
         if (this.ensureGhost()) this.placeGhostAt(pointer);
-        else this.selectAt(pointer);
+        // Ctrl+click is a right click on a Mac, so Cmd does the same
+        else this.selectAt(pointer, event.ctrlKey || event.metaKey);
     }
 
     /**
@@ -318,26 +327,40 @@ export class DiagramController {
     }
 
     /**
-     * Selects the placed component or decoration under the pointer, which moves it to the active layer, and reports it.
-     * With nothing under the pointer, reports the selection cleared if there is one, in this workspace or another. What
-     * was selected before is deselected once the store says so: see setSelectedSelectable.
+     * Changes the selection for a click on the diagram.
+     *
+     * A regular click selects only the placed component or decoration under the pointer, or clears the selection, in this
+     * workspace or another, when there is none. With toggle, it adds what is under the pointer to the ones selected in
+     * this workspace, or takes it out if it was one of them, and changes nothing when there is none.
      * @param pointer Pointer position in client coordinates
+     * @param toggle Whether Ctrl or Cmd was held
      */
-    private selectAt(pointer: Point) {
+    private selectAt(pointer: Point, toggle: boolean) {
         const point = this.view!.clientToDiagram(pointer);
         if (!point) return;
         const clicked = this.view!.selectableAt(point);
         if (!isPlaceable(clicked)) {
-            if (this.selectedSelectable) this.selectionCleared$.next();
+            if (!toggle && this.selectedSelectables.length > 0) this.selectionCleared$.next();
             return;
         }
-        if (clicked === this.selected) return;
 
-        this.selected = clicked;
-        this.view!.activate(clicked);
-        this.selectableSelected$.next({
-            selectable: { workspaceId: this.workspaceId, id: clicked.id, type: clicked.type },
-            properties: clicked.properties.serialize(),
+        const wasSelected = this.selected.includes(clicked);
+        if (!toggle) {
+            if (!wasSelected || this.selected.length > 1) this.select([clicked]);
+        } else if (wasSelected) {
+            this.select(this.selected.filter(placed => placed !== clicked));
+        } else {
+            this.select([...this.selected, clicked]);
+        }
+    }
+
+    /** Makes these the selected components, which moves them to the active layer, and reports it. */
+    private select(selected: Placeable[]) {
+        this.selected = selected;
+        this.view!.setActive(selected);
+        this.selectionChanged$.next({
+            selectables: selected.map(({ id, type }) => ({ workspaceId: this.workspaceId, id, type })),
+            properties: selected.length === 1 ? selected[0].properties.serialize() : undefined,
         });
     }
 

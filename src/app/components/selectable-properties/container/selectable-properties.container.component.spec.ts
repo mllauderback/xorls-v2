@@ -8,7 +8,7 @@ import { describe, beforeEach, it, expect, vi } from 'vitest';
 import { SelectablePropertiesContainerComponent } from './selectable-properties.container.component';
 import { SelectablePropertiesPresenterComponent } from '../presenter/selectable-properties.presenter.component';
 import type { PropertyChange } from '../presenter/selectable-properties.presenter.component';
-import { selectOrderedSelectableProperties, selectSelectableProperties } from '../../../store/components/feature';
+import { selectOrderedSelectableProperties, selectSelectableProperties, selectSelectedSelectables } from '../../../store/components/feature';
 import * as actions from '../../../store/components/actions';
 import type { SelectableProperties } from '../../../store/components/state';
 import { ComponentType } from '../../../models/components/Component';
@@ -19,6 +19,7 @@ import type { PropertyListItem } from '../../../models/Property';
 class MockPresenterComponent {
     @Input() type: string | null = null;
     @Input() properties: PropertyListItem[] = [];
+    @Input() selectedCount = 0;
     @Output() propertyChange = new EventEmitter<PropertyChange>();
 }
 
@@ -38,6 +39,7 @@ describe('SelectablePropertiesContainerComponent', () => {
                 selectors: [
                     { selector: selectSelectableProperties, value: null },
                     { selector: selectOrderedSelectableProperties, value: [] },
+                    { selector: selectSelectedSelectables, value: [] },
                 ],
             })],
         })

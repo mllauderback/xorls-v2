@@ -43,10 +43,12 @@ export interface PropertyChange {
     styleUrl: './selectable-properties.presenter.component.scss'
 })
 export class SelectablePropertiesPresenterComponent {
-    /** The kind of component the properties belong to, or null when nothing is previewed or selected. */
+    /** The kind of component the properties belong to, or null when nothing is previewed or selected, or several are. */
     @Input() type: string | null = null;
     /** The properties to list, in the order to list them in. */
     @Input() properties: PropertyListItem[] = [];
+    /** How many placed components are selected, to show instead of properties when it is more than one. */
+    @Input() selectedCount = 0;
 
     @Output() propertyChange = new EventEmitter<PropertyChange>();
 

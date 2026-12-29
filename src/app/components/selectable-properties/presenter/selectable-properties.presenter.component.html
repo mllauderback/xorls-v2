@@ -1,6 +1,6 @@
 @if (!type) {
 <div class="flex items-center justify-center h-full">
-    <p>Nothing is selected.</p>
+    <p>{{ selectedCount > 1 ? selectedCount + ' components selected.' : 'Nothing is selected.' }}</p>
 </div>
 }
 @else {

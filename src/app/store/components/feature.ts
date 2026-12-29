@@ -30,7 +30,7 @@ export const initialComponentsState: PaletteComponentsState = {
         ]
     },
     selectedPaletteComponent: null,
-    selectedSelectable: null,
+    selectedSelectables: [],
     selectableProperties: null
 };
 
@@ -48,9 +48,9 @@ export const componentsReducer = createReducer(
             functions.setSelectedPaletteComponent(state, paletteComponent)
     ),
     on(
-        actions.selectSelectable,
-        (state, { selectable, properties }): PaletteComponentsState =>
-            functions.setSelectedSelectable(state, selectable, properties)
+        actions.selectSelectables,
+        (state, { selectables, properties }): PaletteComponentsState =>
+            functions.setSelectedSelectables(state, selectables, properties)
     ),
     on(
         actions.clearSelectedPaletteComponent,
@@ -82,7 +82,7 @@ export const componentsReducer = createReducer(
 export const componentsFeature = createFeature({
     name: 'componentsFeature',
     reducer: componentsReducer,
-    extraSelectors: ({ selectSelectableProperties }) => ({
+    extraSelectors: ({ selectSelectableProperties, selectSelectedSelectables }) => ({
         /**
          * The shown properties as a list, always in the order PROPERTY_DEFINITIONS declares them in. Empty when nothing
          * is shown.
@@ -90,6 +90,14 @@ export const componentsFeature = createFeature({
         selectOrderedSelectableProperties: createSelector(
             selectSelectableProperties,
             properties => properties ? toOrderedList(properties.values) : []
+        ),
+
+        /**
+         * The number of selected selectables
+         */
+        selectSelectedCount: createSelector(
+            selectSelectedSelectables,
+            selectables => selectables.length
         ),
     }),
 });
@@ -99,7 +107,7 @@ export const {
     reducer,
     selectPaletteComponents,
     selectSelectedPaletteComponent,
-    selectSelectedSelectable,
+    selectSelectedSelectables,
     selectSelectableProperties,
     selectOrderedSelectableProperties
 } = componentsFeature

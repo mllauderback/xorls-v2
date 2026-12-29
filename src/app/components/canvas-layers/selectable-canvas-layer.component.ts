@@ -12,9 +12,23 @@ import { AbstractCanvasLayerComponent } from "./abstract-canvas-layer.component"
 @Directive()
 export abstract class SelectableCanvasLayerComponent extends AbstractCanvasLayerComponent {
     private selectableIndex = new SelectableIndex();
+    /** Counts up with every new drawable. Kept after a drawable is removed, so it can go back to its place. */
+    private drawOrder = new WeakMap<Drawable, number>();
+    private nextOrder = 0;
 
-    override add(drawable: Drawable, index?: number) {
-        super.add(drawable, index);
+    /**
+     * Adds a drawable on top of the others, or back in its old place in the drawing order if it was on the layer before.
+     * Call redrawAll after putting one back, so the ones above it are drawn over it.
+     */
+    override add(drawable: Drawable) {
+        const order = this.drawOrder.get(drawable);
+        if (order === undefined) {
+            this.drawOrder.set(drawable, this.nextOrder++);
+            super.add(drawable);
+        } else {
+            const above = this.drawableList.findIndex(other => this.drawOrder.get(other)! > order);
+            super.add(drawable, above === -1 ? undefined : above);
+        }
         if (drawable instanceof Selectable) this.selectableIndex.add(drawable);
     }
 

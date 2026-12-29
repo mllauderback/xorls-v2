@@ -53,8 +53,7 @@ class FakeView implements DiagramView {
     showPreview = vi.fn((d: Drawable) => { this.previewed.add(d); });
     hidePreview = vi.fn((d: Drawable) => { this.previewed.delete(d); });
     place = vi.fn<(placed: Placeable) => void>();
-    activate = vi.fn<(placed: Placeable) => void>();
-    deactivate = vi.fn<() => void>();
+    setActive = vi.fn<(placed: readonly Placeable[]) => void>();
     selectableAt = vi.fn<DiagramView['selectableAt']>(() => null);
     setCursor = vi.fn<(cursor: string) => void>();
     focus = vi.fn<() => void>();
@@ -406,7 +405,7 @@ describe('DiagramController', () => {
         });
 
         it('should not ask the view to do anything when only the selected component changes', () => {
-            controller.setSelectedSelectable({ workspaceId: 'workspace-1', id: 'some-id', type: ComponentType.AndGate });
+            controller.setSelectedSelectables([{ workspaceId: 'workspace-1', id: 'some-id', type: ComponentType.AndGate }]);
 
             expect(view.showPreview).not.toHaveBeenCalled();
             expect(view.hidePreview).not.toHaveBeenCalled();
@@ -903,7 +902,7 @@ describe('DiagramController', () => {
         });
 
         it('should report the selection cleared when a component that was already placed is selected', () => {
-            controller.setSelectedSelectable(selection);
+            controller.setSelectedSelectables([selection]);
 
             pressEsc();
 
@@ -911,8 +910,8 @@ describe('DiagramController', () => {
         });
 
         it('should not report it again once the selection is gone', () => {
-            controller.setSelectedSelectable(selection);
-            controller.setSelectedSelectable(null);
+            controller.setSelectedSelectables([selection]);
+            controller.setSelectedSelectables([]);
 
             pressEsc();
 

@@ -50,8 +50,8 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
     @ViewChild('wire') wireCanvasLayerComponent!: WireCanvasLayerComponent;
     @ViewChild('activeWire') activeWireCanvasLayerComponent!: ActiveWireCanvasLayerComponent;
 
-    /** What is on the active layer because it was activated, and where in its own layer's drawable list it goes back. */
-    private activated: { placed: Placeable, index: number } | null = null;
+    /** What setActive put on the active layers. A preview is on one too, but not in here. */
+    private active: Placeable[] = [];
 
     get element(): HTMLElement {
         return this.host.nativeElement;
@@ -117,48 +117,45 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
     }
 
     place(placed: Placeable): void {
-        const layer = this.layerOf(placed);
+        const layer = this.layersOf(placed).regular;
         layer.add(placed);
         layer.redrawAll();
     }
 
-    activate(placed: Placeable): void {
-        if (this.activated?.placed === placed) {
-            this.activeComponentCanvasLayerComponent.redrawAll();
-            return;
-        }
-        this.deactivate();
-        const layer = this.layerOf(placed);
-        this.activated = { placed, index: layer.getDrawableList().indexOf(placed) };
+    setActive(placed: readonly Placeable[]): void {
+        const arriving = placed.filter(p => !this.active.includes(p));
+        const leaving = this.active.filter(p => !placed.includes(p));
+        this.active = [...placed];
 
-        // the layer it moves to is drawn first, so it doesn't flicker
-        this.activeComponentCanvasLayerComponent.add(placed);
-        this.renderService.redrawNow(this.id, this.activeComponentCanvasLayerComponent);
-        layer.removeDrawable(placed);
-        layer.redrawAll();
+        const moves = [
+            ...arriving.map(p => ({ placed: p, from: this.layersOf(p).regular, to: this.layersOf(p).active })),
+            ...leaving.map(p => ({ placed: p, from: this.layersOf(p).active, to: this.layersOf(p).regular })),
+        ];
+        // everything is drawn on the layer it goes to before it is removed from the one it was on, so nothing flickers
+        moves.forEach(move => move.to.add(move.placed));
+        new Set(moves.map(move => move.to)).forEach(layer => this.renderService.redrawNow(this.id, layer));
+
+        moves.forEach(move => move.from.removeDrawable(move.placed));
+        // the ones that stay active are redrawn too, because their properties may have changed
+        new Set([...moves.map(move => move.from), ...placed.map(p => this.layersOf(p).active)]).forEach(layer => layer.redrawAll());
     }
 
-    deactivate(): void {
-        if (!this.activated) return;
-        const { placed, index } = this.activated;
-        this.activated = null;
-
-        const layer = this.layerOf(placed);
-        layer.add(placed, index);
-        this.renderService.redrawNow(this.id, layer);
-        this.activeComponentCanvasLayerComponent.removeDrawable(placed);
-        this.activeComponentCanvasLayerComponent.redrawAll();
-    }
-
-    /** The layer something is on while it isn't activated. */
-    private layerOf(placed: Placeable): SelectableCanvasLayerComponent {
-        return isIOComponent(placed) ? this.ioCanvasLayerComponent : this.componentCanvasLayerComponent;
+    /**
+     * The layer something is on, and the one it moves to while it is active. This is the only place that decides it, so a
+     * new kind of placeable with layers of its own, like a wire, only has to be added here.
+     */
+    private layersOf(placed: Placeable): { regular: SelectableCanvasLayerComponent, active: AbstractCanvasLayerComponent } {
+        return {
+            regular: isIOComponent(placed) ? this.ioCanvasLayerComponent : this.componentCanvasLayerComponent,
+            active: this.activeComponentCanvasLayerComponent,
+        };
     }
 
     /** Looks on the highest layer first: the active layer is above the I/O layer, which is above the component layer. */
     selectableAt(point: Point): Selectable | null {
-        if (this.activated?.placed.isSelected(point)) return this.activated.placed;
-        return this.ioCanvasLayerComponent.selectableAt(point) ?? this.componentCanvasLayerComponent.selectableAt(point);
+        return this.active.filter(placed => placed.isSelected(point)).at(-1)
+            ?? this.ioCanvasLayerComponent.selectableAt(point)
+            ?? this.componentCanvasLayerComponent.selectableAt(point);
     }
 
     setCursor(cursor: string): void {
