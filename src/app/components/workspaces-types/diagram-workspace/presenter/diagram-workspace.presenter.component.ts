@@ -8,6 +8,7 @@ import { IOCanvasLayerComponent } from "../../../canvas-layers/io-canvas-layer/i
 import { WireCanvasLayerComponent } from "../../../canvas-layers/wire-canvas-layer/wire-canvas-layer.component";
 import { ActiveComponentCanvasLayerComponent } from "../../../canvas-layers/active-component-canvas-layer/active-component-canvas-layer.component";
 import { ActiveWireCanvasLayerComponent } from "../../../canvas-layers/active-wire-canvas-layer/active-wire-canvas-layer.component";
+import { MouseActiveCanvasLayerComponent } from "../../../canvas-layers/mouse-active-canvas-layer/mouse-active-canvas-layer.component";
 import { RenderService } from '../../../../services/render/render.service';
 import { canvasToDiagram } from '../../../../services/render/view-transform';
 import type { AbstractCanvasLayerComponent } from '../../../canvas-layers/abstract-canvas-layer.component';
@@ -17,6 +18,7 @@ import { isIOComponent } from '../../../../models/components/ComponentFactory';
 import type { Drawable } from '../../../../models/Drawable';
 import type { Point } from '../../../../models/Point';
 import type { Selectable } from '../../../../models/Selectable';
+import type { SelectionBox } from '../../../../models/SelectionBox';
 import type { DiagramView } from '../controller/diagram-view';
 
 /**
@@ -26,7 +28,7 @@ import type { DiagramView } from '../controller/diagram-view';
  */
 @Component({
     selector: 'app-diagram-workspace-presenter',
-    imports: [GridCanvasLayerComponent, ComponentCanvasLayerComponent, IOCanvasLayerComponent, WireCanvasLayerComponent, ActiveComponentCanvasLayerComponent, ActiveWireCanvasLayerComponent],
+    imports: [GridCanvasLayerComponent, ComponentCanvasLayerComponent, IOCanvasLayerComponent, WireCanvasLayerComponent, ActiveComponentCanvasLayerComponent, ActiveWireCanvasLayerComponent, MouseActiveCanvasLayerComponent],
     templateUrl: './diagram-workspace.presenter.component.html',
     // tabindex -1: focus() can give it the keyboard focus, but Tab doesn't stop on it
     host: { tabindex: '-1' },
@@ -49,6 +51,7 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
     @ViewChild('io') ioCanvasLayerComponent!: IOCanvasLayerComponent;
     @ViewChild('wire') wireCanvasLayerComponent!: WireCanvasLayerComponent;
     @ViewChild('activeWire') activeWireCanvasLayerComponent!: ActiveWireCanvasLayerComponent;
+    @ViewChild('activeMouse') activeMouseCanvasLayerComponent!: MouseActiveCanvasLayerComponent;
 
     /** What setActive put on the active layers. A preview is on one too, but not in here. */
     private active: Placeable[] = [];
@@ -64,7 +67,8 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
             this.ioCanvasLayerComponent,
             this.wireCanvasLayerComponent,
             this.activeComponentCanvasLayerComponent,
-            this.activeWireCanvasLayerComponent
+            this.activeWireCanvasLayerComponent,
+            this.activeMouseCanvasLayerComponent
         ];
         this.renderService.add(this.id, layers);
         // console.log(`view inited for ${this.id}`);
@@ -113,6 +117,18 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
         const layer = this.activeComponentCanvasLayerComponent;
         if (!layer || !this.isPreviewing(drawable)) return; // it was never shown
         layer.removeDrawable(drawable);
+        layer.redrawAll();
+    }
+
+    showSelectionBox(box: SelectionBox): void {
+        const layer = this.activeMouseCanvasLayerComponent;
+        if (!layer.getDrawableList().includes(box)) layer.add(box);
+        layer.redrawAll();
+    }
+
+    hideSelectionBox(box: SelectionBox): void {
+        const layer = this.activeMouseCanvasLayerComponent;
+        layer.removeDrawable(box);
         layer.redrawAll();
     }
 

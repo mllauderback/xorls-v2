@@ -7,13 +7,14 @@ import type { SelectableProperties, SelectableSelection, SelectedSelectable } fr
 import { fromSerializedValue, ORDERED_PROPERTY_FIELDS, validatePropertyValue } from '../../../../models/Property';
 import type { SerializedPropertyRecord } from '../../../../models/Property';
 import { RenderService } from '../../../../services/render/render.service';
-import { MouseButton, PointerService } from '../../../../services/pointer/pointer.service';
+import { DEFAULT_CLICK_TOLERANCE, HeldButton, MouseButton, PointerService } from '../../../../services/pointer/pointer.service';
 import { KeyboardService } from '../../../../services/keyboard/keyboard.service';
 import { isEditableTarget } from '../../../../services/service-helpers';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import { createPlaceable, isPlaceable } from '../../../../models/components/ComponentFactory';
 import type { PaletteComponent } from '../../../../models/components/PaletteComponent';
 import type { Point } from '../../../../models/Point';
+import { SelectionBox } from '../../../../models/SelectionBox';
 import type { DiagramView } from './diagram-view';
 import { GRID_SPACING } from '../../../canvas-layers/grid-canvas-layer/Grid';
 import { usableZoomSettings, zoomAfterScroll } from './zoom';
@@ -28,7 +29,7 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
  * Handles what the user does in one diagram workspace: it follows the mouse and the keyboard, and decides what that
  * means. Moving the mouse previews the palette component that is waiting to be placed and a left click places it. When
  * nothing is waiting, a left click selects what was clicked, and one with Ctrl or Cmd held adds it to the selection or
- * takes it out. A right or middle drag pans the diagram, and Esc cancels.
+ * takes it out, and a left drag draws a selection box. A right or middle drag pans the diagram, and Esc cancels.
  * While a pan button is held on the workspace the preview stays where it is on the diagram, so a drag carries it along
  * with the diagram instead of moving it over the diagram.
  *
@@ -97,6 +98,10 @@ export class DiagramController {
      */
     private panPressed = false;
     private panning = false;
+    /** Where the left button went down (client coordinates), if dragging from there can draw a selection box. */
+    private boxPress: Point | null = null;
+    /** The selection box being drawn, if any. */
+    private selectionBox: SelectionBox | null = null;
 
     /**
      * Starts controlling a view. Everything the controller was told before this is applied.
@@ -192,11 +197,15 @@ export class DiagramController {
 
     /**
      * Esc clears the selection: a pending ghost disappears, the palette is un-highlighted and placed components are
-     * deselected. The keyboard service already leaves out typing in a field and keys something else handled.
+     * deselected. While a selection box is being drawn, Esc only cancels the box. The keyboard service already leaves out typing in a field and keys something else handled.
      *
-     * @returns True if there was a selection to clear. Otherwise Esc is left for whatever else wants it.
+     * @returns True if there was a box or a selection to clear. Otherwise Esc is left for whatever else wants it.
      */
     private onEscape(): boolean {
+        if (this.selectionBox) {
+            this.discardSelectionBox();
+            return true;
+        }
         if (!this.paletteComponent && this.selectedSelectables.length === 0) return false;
         this.selectionCleared$.next();
         return true;
@@ -277,13 +286,16 @@ export class DiagramController {
 
     /**
      * A button went down on the workspace. A pan button starts a pan: from here to its release, dragging moves the
-     * diagram and moving the mouse doesn't move the ghost. Other buttons leave the ghost following the mouse.
+     * diagram and moving the mouse doesn't move the ghost. Other buttons leave the ghost following the mouse. The left button
+     * can start a selection box when nothing is waiting to be placed.
      *
      * Only the first button of a press counts: the browser reports further buttons pressed while one is held as moves,
      * not as new presses.
      */
     private onMouseDown(event: MouseEvent) {
         this.panPressed = PAN_BUTTONS.includes(event.button);
+        const canDrawBox = event.button === MouseButton.Left && !this.paletteComponent;
+        this.boxPress = canDrawBox ? { x: event.clientX, y: event.clientY } : null;
     }
 
     /**
@@ -304,8 +316,9 @@ export class DiagramController {
         if (event.button !== MouseButton.Left || !this.isActive()) return;
         const pointer = { x: event.clientX, y: event.clientY };
         if (this.ensureGhost()) this.placeGhostAt(pointer);
-        // Ctrl+click is a right click on a Mac, so Cmd does the same
-        else this.selectAt(pointer, event.ctrlKey || event.metaKey);
+        // Ctrl+click is a right click on a Mac, so Cmd does the same.
+        // Without a box press, this press drew a selection box that ended back where it started: not a click.
+        else if (this.boxPress) this.selectAt(pointer, event.ctrlKey || event.metaKey);
     }
 
     /**
@@ -364,9 +377,54 @@ export class DiagramController {
         });
     }
 
-    /** Dragging with a pan button (right or middle) pans the diagram. A left drag doesn't. */
+    /** Dragging with a pan button (right or middle) pans the diagram. A left drag draws a selection box. */
     private onMouseDrag(event: MouseEvent) {
-        if (!this.panPressed || !this.isActive()) return;
+        if (!this.isActive()) return;
+        if (this.panPressed) this.pan(event);
+        else this.dragSelectionBox(event);
+    }
+
+    /**
+     * Draws the selection box from where the left button went down to the pointer. It starts once the pointer has moved
+     * too far for a click, and the press can't start another one after that, even if this one is canceled.
+     */
+    private dragSelectionBox(event: MouseEvent) {
+        // releasing the left button while another one is held is reported as a move, not as a release
+        if (!(event.buttons & HeldButton.Left)) {
+            this.boxPress = null;
+            this.discardSelectionBox();
+            return;
+        }
+        const pointer = { x: event.clientX, y: event.clientY };
+        const press = this.boxPress;
+        if (press && Math.hypot(pointer.x - press.x, pointer.y - press.y) > DEFAULT_CLICK_TOLERANCE) {
+            const start = this.view!.clientToDiagram(press);
+            if (!start) return;
+            this.boxPress = null;
+            this.selectionBox = new SelectionBox(start, start);
+        }
+        this.moveSelectionBoxTo(pointer);
+    }
+
+    /**
+     * Moves the corner of the selection box that follows the mouse, if a box is being drawn.
+     * @param pointer Pointer position in client coordinates
+     */
+    private moveSelectionBoxTo(pointer: Point) {
+        const end = this.selectionBox && this.view!.clientToDiagram(pointer);
+        if (!end) return;
+        this.selectionBox!.end = end;
+        this.view!.showSelectionBox(this.selectionBox!);
+    }
+
+    /** Removes the selection box, if one is being drawn. */
+    private discardSelectionBox() {
+        const box = this.selectionBox;
+        this.selectionBox = null;
+        if (box) this.view!.hideSelectionBox(box);
+    }
+
+    private pan(event: MouseEvent) {
         const element = this.view!.element;
         this.renderService.panActiveDiagram(event.movementX, event.movementY, element.clientWidth, element.clientHeight);
         if (this.panning) return;
@@ -386,7 +444,8 @@ export class DiagramController {
      * Scrolling over the diagram zooms it around the pointer: the point under the pointer stays under it. It never
      * scrolls the page, even at the zoom limits. Scrolling anywhere else isn't seen here, so it scrolls as usual.
      *
-     * The ghost stays where it is on the screen too, snapped to the grid at the new zoom.
+     * The ghost stays where it is on the screen too, snapped to the grid at the new zoom. A selection box being drawn
+     * keeps its start on the diagram and its other corner under the pointer.
      */
     private onWheel(event: WheelEvent) {
         event.preventDefault();
@@ -402,11 +461,13 @@ export class DiagramController {
 
         this.lastPointer = pointer;
         if (this.ghost) this.moveGhostTo(pointer);
+        this.moveSelectionBoxTo(pointer);
     }
 
-    /** Lets the ghost follow the mouse again, and ends a pan. */
+    /** Lets the ghost follow the mouse again, removes the selection box, and ends a pan. */
     private onMouseUp() {
         this.panPressed = false;
+        this.discardSelectionBox();
         if (!this.panning) return;
         this.panning = false;
         this.view?.setCursor('default');

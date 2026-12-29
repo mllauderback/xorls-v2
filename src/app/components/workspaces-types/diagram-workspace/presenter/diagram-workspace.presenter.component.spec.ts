@@ -10,6 +10,7 @@ import type { WorkspaceSettingsState } from '../../../../store/settings/state';
 import type { DiagramWorkspaceState } from '../../../../store/workspace/state';
 import { createPlaceable } from '../../../../models/components/ComponentFactory';
 import type { Drawable, DrawState } from '../../../../models/Drawable';
+import { SelectionBox } from '../../../../models/SelectionBox';
 import { ComponentType } from '../../../../models/components/Component';
 
 @Component({ selector: 'app-grid-canvas-layer', template: '' })
@@ -45,6 +46,12 @@ class MockActiveComponentCanvasLayerComponent {
 
 @Component({ selector: 'app-active-wire-canvas-layer', template: '' })
 class MockActiveWireCanvasLayerComponent {
+    @Input() zIndex!: number;
+    @Input() bground!: string;
+}
+
+@Component({ selector: 'app-mouse-active-canvas-layer', template: '' })
+class MockMouseActiveCanvasLayerComponent {
     @Input() zIndex!: number;
     @Input() bground!: string;
 }
@@ -93,6 +100,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                 MockWireCanvasLayerComponent,
                 MockActiveComponentCanvasLayerComponent,
                 MockActiveWireCanvasLayerComponent,
+                MockMouseActiveCanvasLayerComponent,
             ],
             providers: [{ provide: RenderService, useClass: MockRenderService }],
         })
@@ -105,6 +113,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                         MockWireCanvasLayerComponent,
                         MockActiveComponentCanvasLayerComponent,
                         MockActiveWireCanvasLayerComponent,
+                        MockMouseActiveCanvasLayerComponent,
                     ],
                 },
             })
@@ -120,7 +129,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
     });
 
     describe('ngAfterViewInit', () => {
-        it('should register its 6 layers with the render service once, in order (grid -> component -> io -> wire -> activeComponent -> activeWire)', () => {
+        it('should register its 7 layers with the render service once, in order (grid -> component -> io -> wire -> activeComponent -> activeWire -> mouseActive)', () => {
             fixture.detectChanges();
             const layers = [
                 component.gridCanvasLayerComponent,
@@ -129,6 +138,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                 component.wireCanvasLayerComponent,
                 component.activeComponentCanvasLayerComponent,
                 component.activeWireCanvasLayerComponent,
+                component.mouseActiveCanvasLayerComponent,
             ];
 
             // every @ViewChild resolves, so the order below can't pass on undefined layers
@@ -144,7 +154,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
     describe('template bindings', () => {
         beforeEach(() => fixture.detectChanges());
 
-        it('should render all 6 canvas layer elements', () => {
+        it('should render all 7 canvas layer elements', () => {
             const selectors = [
                 'app-grid-canvas-layer',
                 'app-component-canvas-layer',
@@ -152,6 +162,7 @@ describe('DiagramWorkspacePresenterComponent', () => {
                 'app-wire-canvas-layer',
                 'app-active-component-canvas-layer',
                 'app-active-wire-canvas-layer',
+                'app-mouse-active-canvas-layer',
             ];
             for (const sel of selectors) {
                 expect(fixture.debugElement.query(By.css(sel)), sel).toBeTruthy();
@@ -213,6 +224,13 @@ describe('DiagramWorkspacePresenterComponent', () => {
             expect(inst.zIndex).toBe(5);
             expect(inst.bground).toBe('transparent');
         });
+
+        it('should set zIndex 6 and transparent background on the mouse-active layer', () => {
+            const inst = fixture.debugElement.query(By.directive(MockMouseActiveCanvasLayerComponent))
+                .componentInstance as MockMouseActiveCanvasLayerComponent;
+            expect(inst.zIndex).toBe(6);
+            expect(inst.bground).toBe('transparent');
+        });
     });
 
 
@@ -234,6 +252,25 @@ describe('DiagramWorkspacePresenterComponent', () => {
                 activeComponentCanvasLayerComponent: active,
                 componentCanvasLayerComponent: staticComponent,
                 ioCanvasLayerComponent: staticIO,
+            });
+        });
+
+        describe('the selection box', () => {
+            it('should be on the mouse active layer until it is hidden, and redrawn each time it is shown', () => {
+                const mouseActive = new FakeLayer();
+                Object.assign(component, { mouseActiveCanvasLayerComponent: mouseActive });
+                const box = new SelectionBox({ x: 0, y: 0 }, { x: 1, y: 1 });
+
+                component.showSelectionBox(box);
+                component.showSelectionBox(box);
+
+                expect(mouseActive.drawables).toEqual([box]);
+                expect(mouseActive.redrawAll).toHaveBeenCalledTimes(2);
+
+                component.hideSelectionBox(box);
+
+                expect(mouseActive.drawables).toEqual([]);
+                expect(mouseActive.redrawAll).toHaveBeenCalledTimes(3);
             });
         });
 

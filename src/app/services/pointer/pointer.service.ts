@@ -7,6 +7,9 @@ export const DEFAULT_CLICK_TOLERANCE = 2;
 /** The values of MouseEvent.button. */
 export const MouseButton = { Left: 0, Middle: 1, Right: 2 } as const;
 
+/** Bits of MouseEvent.buttons, which says what is held. */
+export const HeldButton = { Left: 1, Right: 2, Middle: 4 } as const;
+
 /**
  * A pointer event together with the pointer position relative to the top left corner of its scope
  */

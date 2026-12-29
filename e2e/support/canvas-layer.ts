@@ -10,6 +10,7 @@ export const LAYERS = {
     wire: 'app-wire-canvas-layer',
     activeComponent: 'app-active-component-canvas-layer',
     activeWire: 'app-active-wire-canvas-layer',
+    mouseActive: 'app-mouse-active-canvas-layer',
 } as const;
 export type Layer = keyof typeof LAYERS;
 

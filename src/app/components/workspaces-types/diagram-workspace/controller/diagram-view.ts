@@ -2,6 +2,7 @@ import type { Drawable } from '../../../../models/Drawable';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import type { Point } from '../../../../models/Point';
 import type { Selectable } from '../../../../models/Selectable';
+import type { SelectionBox } from '../../../../models/SelectionBox';
 
 /**
  * What the diagram controller needs from the view it controls. The presenter implements it. The controller knows
@@ -35,6 +36,12 @@ export interface DiagramView {
 
     /** Stops showing a drawable as a preview. Does nothing if it isn't. */
     hidePreview(drawable: Drawable): void;
+
+    /** Shows a selection box above everything else. Showing one that is already there redraws it as it is now. */
+    showSelectionBox(box: SelectionBox): void;
+
+    /** Stops showing a selection box that is shown. */
+    hideSelectionBox(box: SelectionBox): void;
 
     /** Makes a component a regular part of the diagram, shown with the other components of its kind. */
     place(placed: Placeable): void;

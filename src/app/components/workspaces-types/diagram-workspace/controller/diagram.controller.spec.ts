@@ -13,6 +13,7 @@ import type { PaletteComponent } from '../../../../models/components/PaletteComp
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import type { Drawable } from '../../../../models/Drawable';
 import type { Point } from '../../../../models/Point';
+import type { SelectionBox } from '../../../../models/SelectionBox';
 import { AndGate, OrGate } from '../../../../models/components/gates';
 import { Input as InputComponent } from '../../../../models/components/io';
 import { ComponentType } from '../../../../models/components/Component';
@@ -52,6 +53,8 @@ class FakeView implements DiagramView {
     isPreviewing = vi.fn((d: Drawable) => this.previewed.has(d));
     showPreview = vi.fn((d: Drawable) => { this.previewed.add(d); });
     hidePreview = vi.fn((d: Drawable) => { this.previewed.delete(d); });
+    showSelectionBox = vi.fn<(box: SelectionBox) => void>();
+    hideSelectionBox = vi.fn<(box: SelectionBox) => void>();
     place = vi.fn<(placed: Placeable) => void>();
     setActive = vi.fn<(placed: readonly Placeable[]) => void>();
     selectableAt = vi.fn<DiagramView['selectableAt']>(() => null);
@@ -1159,6 +1162,123 @@ describe('DiagramController', () => {
             fire(view.element, 'pointerup', 10, 10);
 
             expect(view.setCursor).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('drawing a selection box', () => {
+        beforeEach(attach);
+
+        function drag(x: number, y: number, buttons = 1, target: EventTarget = view.element) {
+            target.dispatchEvent(pointer('pointermove', x, y, { buttons }));
+        }
+        function shownBox() {
+            const { start, end } = view.showSelectionBox.mock.lastCall![0];
+            return { start, end };
+        }
+
+        it('should draw a box from where a left drag started to the pointer, in diagram coordinates', () => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            expect(shownBox()).toEqual({ start: { x: 5, y: 3 }, end: { x: 10, y: 6 } });
+
+            drag(40, 20);
+            expect(shownBox()).toEqual({ start: { x: 5, y: 3 }, end: { x: 2, y: 1 } });
+        });
+
+        it('should keep drawing it when the drag leaves the workspace', () => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(-20, 60, 1, document.body);
+
+            expect(shownBox().end).toEqual({ x: -1, y: 3 });
+        });
+
+        it('should not draw one while the pointer has not moved further than a click allows', () => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(102, 60);
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+
+            drag(103, 60);
+            expect(view.showSelectionBox).toHaveBeenCalled();
+        });
+
+        it.each([MouseButton.Right, MouseButton.Middle])('should not draw one with button %i, which pans', button => {
+            pressButton(button, 100, 60);
+            drag(200, 120, HELD[button]);
+
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+        });
+
+        it('should not draw one while a palette component is waiting to be placed', () => {
+            select(ComponentType.AndGate);
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+        });
+
+        it('should not draw one in a workspace that is not shown', () => {
+            renderService.activeId = 'another-workspace';
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+        });
+
+        const endings: { name: string, end: () => void }[] = [
+            { name: 'the button is released', end: () => releaseButton(MouseButton.Left, 200, 120) },
+            { name: 'the button is released outside the workspace', end: () => releaseButton(MouseButton.Left, 200, 120, window) },
+            { name: 'the browser cancels the pointer', end: () => window.dispatchEvent(pointer('pointercancel', 200, 120)) },
+            { name: 'Esc is pressed', end: () => pressEsc() },
+            { name: 'the left button is released while the right one is held', end: () => drag(200, 120, 2) },
+        ];
+        it.each(endings)('should remove it when $name, and not draw it again until the next press', ({ end }) => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            const box = view.showSelectionBox.mock.lastCall![0];
+            view.showSelectionBox.mockClear();
+
+            end();
+            drag(240, 160);
+
+            expect(view.hideSelectionBox).toHaveBeenCalledExactlyOnceWith(box);
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+
+            releaseButton(MouseButton.Left, 240, 160);
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            expect(view.showSelectionBox).toHaveBeenCalledOnce();
+        });
+
+        it('should leave the selection alone, whether the box is released or canceled with Esc', () => {
+            const cleared = vi.fn();
+            controller.selectionCleared$.subscribe(cleared);
+            controller.setSelectedSelectables([{ workspaceId: 'workspace-1', id: 'a', type: ComponentType.AndGate }]);
+
+            // back to where it started, so the release alone would look like a click on an empty part
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            drag(100, 60);
+            releaseButton(MouseButton.Left, 100, 60);
+            expect(cleared).not.toHaveBeenCalled();
+
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            expect(pressEsc().defaultPrevented).toBe(true);
+            releaseButton(MouseButton.Left, 100, 60);
+            expect(cleared).not.toHaveBeenCalled();
+
+            pressEsc();
+            expect(cleared).toHaveBeenCalledOnce();
+        });
+
+        it('should keep the start on the diagram and the other corner under the pointer when it is zoomed', () => {
+            pressButton(MouseButton.Left, 100, 60);
+            drag(200, 120);
+            view.offset = { x: -100, y: -60 }; // zooming moves the diagram under the pointer
+
+            view.element.dispatchEvent(new WheelEvent('wheel', { clientX: 200, clientY: 120, deltaY: -100, bubbles: true, cancelable: true }));
+
+            expect(shownBox()).toEqual({ start: { x: 5, y: 3 }, end: { x: 15, y: 9 } });
         });
     });
 

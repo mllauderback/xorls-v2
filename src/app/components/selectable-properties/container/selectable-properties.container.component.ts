@@ -2,7 +2,6 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Store } from '@ngrx/store';
 import type { Observable } from 'rxjs';
-import { map } from 'rxjs';
 import type { PropertyChange } from "../presenter/selectable-properties.presenter.component";
 import { SelectablePropertiesPresenterComponent } from "../presenter/selectable-properties.presenter.component";
 import type { PaletteComponentsState } from '../../../store/components/state';
