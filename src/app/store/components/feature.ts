@@ -92,6 +92,11 @@ export const componentsFeature = createFeature({
             properties => properties ? toOrderedList(properties.values) : []
         ),
 
+        selectSelectableType: createSelector(
+            selectSelectableProperties,
+            properties => properties?.target.type ?? null
+        ),
+
         /**
          * The number of selected selectables
          */
@@ -99,6 +104,8 @@ export const componentsFeature = createFeature({
             selectSelectedSelectables,
             selectables => selectables.length
         ),
+
+
     }),
 });
 
@@ -109,5 +116,7 @@ export const {
     selectSelectedPaletteComponent,
     selectSelectedSelectables,
     selectSelectableProperties,
-    selectOrderedSelectableProperties
+    selectOrderedSelectableProperties,
+    selectSelectableType,
+    selectSelectedCount
 } = componentsFeature

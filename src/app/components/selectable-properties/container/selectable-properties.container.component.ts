@@ -35,9 +35,7 @@ export class SelectablePropertiesContainerComponent {
     private store = inject<Store<PaletteComponentsState>>(Store);
 
     /** The kind of component whose properties are shown, or null when none are. */
-    protected type$: Observable<string | null> = this.store.select(componentsFeature.selectSelectableProperties).pipe(
-        map(properties => properties?.target.type ?? null)
-    );
+    protected type$: Observable<string | null> = this.store.select(componentsFeature.selectSelectableType);
     protected properties$: Observable<PropertyListItem[]> = this.store.select(componentsFeature.selectOrderedSelectableProperties);
     protected selectedCount$: Observable<number> = this.store.select(componentsFeature.selectSelectedCount);
 
