@@ -476,6 +476,7 @@ export class DiagramController {
             this.press = null;
             if (this.pressed) {
                 this.move = { start, from: this.selected.map(placed => ({ placed, position: placed.position })), by: { x: 0, y: 0 } };
+                this.view!.setCursor('move');
             } else {
                 this.selectionBox = new SelectionBox(start, start);
             }
@@ -491,7 +492,7 @@ export class DiagramController {
 
     /** Ends the move or the selection box in progress, if any. What was moved or selected stays that way. */
     private endLeftDrag() {
-        this.move = null;
+        this.endMove();
         this.discardSelectionBox();
     }
 
@@ -515,8 +516,14 @@ export class DiagramController {
     private cancelMove() {
         if (!this.move) return;
         for (const { placed, position } of this.move.from) placed.position = position;
-        this.move = null;
+        this.endMove();
         this.view!.setActive(this.selected);
+    }
+
+    private endMove() {
+        if (!this.move) return;
+        this.move = null;
+        this.view!.setCursor('default');
     }
 
     /**

@@ -1645,6 +1645,33 @@ describe('DiagramController', () => {
             expect(view.setActive).toHaveBeenLastCalledWith([a, b]);
         });
 
+        it.each([
+            { name: 'released', end: () => release(20, 0) },
+            { name: 'canceled with Esc', end: () => { pressEsc(); } },
+            { name: 'canceled by the browser', end: () => { window.dispatchEvent(pointer('pointercancel', 0, 0)); } },
+            { name: 'released while another button is held', end: () => drag(20, 0, 2) },
+        ])('should show the move cursor from the start of the drag until it is $name', ({ end }) => {
+            press(a);
+            drag(2, 0); // still a click
+            expect(view.setCursor).not.toHaveBeenCalled();
+
+            drag(3, 0);
+            drag(20, 0);
+            expect(view.setCursor).toHaveBeenCalledExactlyOnceWith('move');
+
+            end();
+            expect(view.setCursor).toHaveBeenCalledTimes(2);
+            expect(view.setCursor).toHaveBeenLastCalledWith('default');
+        });
+
+        it('should leave the cursor alone when a selection box is drawn', () => {
+            press(null);
+            drag(60, 60);
+            release(60, 60);
+
+            expect(view.setCursor).not.toHaveBeenCalled();
+        });
+
         it('should stop when the left button is released while another one is held', () => {
             press(a);
             drag(20, 0);

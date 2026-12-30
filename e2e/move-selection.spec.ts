@@ -61,8 +61,10 @@ test.describe('Moving the selection', () => {
 
         await diagram.drag(input, by, { release: false });
         expect((await drawn()).active).toMatchObject(moved(selected, snapped));
+        expect(await diagram.cursor()).toBe('move');
 
         await page.keyboard.press('Escape');
+        expect(await diagram.cursor()).toBe('default');
         await page.mouse.up();
         expect(await drawn()).toEqual({ component: null, io: null, active: selected });
 
