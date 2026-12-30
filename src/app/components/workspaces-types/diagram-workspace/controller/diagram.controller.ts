@@ -33,6 +33,9 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
  * While a pan button is held on the workspace the preview stays where it is on the diagram, so a drag carries it along
  * with the diagram instead of moving it over the diagram.
  *
+ * A preview session lasts from picking a palette component until none is picked anymore. Switching to another one
+ * continues it. When it ends, the last component placed in this workspace during it is selected, if any was.
+ *
  * It sits between the container and the presenter. The container tells it what the store holds (which palette
  * component is selected, the workspace settings) and acts on what it reports (the user cleared the selection). The
  * presenter is its view: the controller says what to show through DiagramView and never touches a canvas itself.
@@ -66,8 +69,9 @@ export class DiagramController {
     readonly selectionCleared$ = new Subject<void>();
 
     /**
-     * Emits when clicking placed components or dragging a selection box changed which are selected: all that are selected now, in this workspace, and
-     * the properties of the component if it is only one. May emit outside the Angular zone.
+     * Emits when clicking placed components, dragging a selection box or ending a preview session changed which are
+     * selected: all that are selected now, in this workspace, and the properties of the component if it is only one. May
+     * emit outside the Angular zone.
      */
     readonly selectionChanged$ = new Subject<SelectableSelection>();
 
@@ -88,6 +92,8 @@ export class DiagramController {
 
     /** The preview of the palette component being placed, if any. Not in app state: it only affects how it's drawn. */
     private ghost: Placeable | null = null;
+    /** The last component placed in this workspace during the current preview session, if any. */
+    private lastPlaced: Placeable | null = null;
     /** The placed components selected in this workspace, in the order they were selected. They are the view's active ones. */
     private selected: Placeable[] = [];
     /** The last pointer position (client coordinates) seen over the workspace. */
@@ -141,7 +147,8 @@ export class DiagramController {
     /**
      * Tells the controller which palette component is waiting to be placed, or null when none is. While there is one,
      * a ghost of it follows the mouse in the workspace being shown, and each click places a component, so the same
-     * one can be placed again and again.
+     * one can be placed again and again. Going back to null ends the preview session, which selects the last component
+     * placed during it.
      */
     setPaletteComponent(paletteComponent: PaletteComponent | null): void {
         const previous = this.paletteComponent?.type ?? null;
@@ -152,6 +159,17 @@ export class DiagramController {
 
         this.discardGhost();
         if (current && this.ensureGhost() && this.lastPointer) this.moveGhostTo(this.lastPointer);
+        if (!current) this.selectLastPlaced();
+    }
+
+    /**
+     * Selects the last component placed during the preview session that just ended, if any. Only the workspace being
+     * shown does: there is one selection for all workspaces, and components may have been placed in several.
+     */
+    private selectLastPlaced() {
+        const lastPlaced = this.lastPlaced;
+        this.lastPlaced = null;
+        if (lastPlaced && this.isActive()) this.select([lastPlaced]);
     }
 
     /**
@@ -201,7 +219,9 @@ export class DiagramController {
 
     /**
      * Esc clears the selection: a pending ghost disappears, the palette is un-highlighted and placed components are
-     * deselected. While a selection box is being drawn, Esc only cancels the box, which puts back the selection from before it. The keyboard service already leaves out typing in a field and keys something else handled.
+     * deselected. Canceling a ghost ends the preview session, so the last component placed during it is selected then.
+     * While a selection box is being drawn, Esc only cancels the box, which puts back the selection from before it. The
+     * keyboard service already leaves out typing in a field and keys something else handled.
      *
      * @returns True if there was a box or a selection to clear. Otherwise Esc is left for whatever else wants it.
      */
@@ -340,6 +360,7 @@ export class DiagramController {
         placed.isGhost = false;
         this.view!.hidePreview(placed);
         this.view!.place(placed);
+        this.lastPlaced = placed;
 
         if (this.ensureGhost()) this.moveGhostTo(pointer);
     }

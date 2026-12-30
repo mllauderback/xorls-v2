@@ -8,7 +8,7 @@ import { MouseButton } from '../../../../services/pointer/pointer.service';
 import type { DiagramView } from './diagram-view';
 import { RenderService } from '../../../../services/render/render.service';
 import type { WorkspaceSettingsState } from '../../../../store/settings/state';
-import type { SelectableProperties, SelectedSelectable } from '../../../../store/components/state';
+import type { SelectableProperties, SelectableSelection, SelectedSelectable } from '../../../../store/components/state';
 import type { PaletteComponent } from '../../../../models/components/PaletteComponent';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import type { Drawable } from '../../../../models/Drawable';
@@ -884,6 +884,78 @@ describe('DiagramController', () => {
             click(200, 100);
 
             expect(view.place).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('ending a preview session', () => {
+        const changed = vi.fn<(selection: SelectableSelection) => void>();
+
+        beforeEach(() => {
+            attach();
+            changed.mockClear();
+            controller.selectionChanged$.subscribe(changed);
+        });
+
+        function placedAt(index: number) {
+            return view.place.mock.calls[index][0];
+        }
+
+        it('should select the last placed component, with its properties', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            click(400, 100);
+            expect(changed).not.toHaveBeenCalled(); // not while the session goes on
+
+            select(null);
+
+            const last = placedAt(1);
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([last]);
+            expect(changed).toHaveBeenCalledExactlyOnceWith({
+                selectables: [{ workspaceId: 'workspace-1', id: last.id, type: ComponentType.AndGate }],
+                properties: last.properties.serialize(),
+            });
+        });
+
+        it('should continue the session when another palette component is picked, whether or not that one is placed', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            select(ComponentType.Text);
+            select(ComponentType.OrGate);
+            moveTo(400, 100);
+            expect(changed).not.toHaveBeenCalled();
+
+            select(null);
+
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([placedAt(0)]);
+        });
+
+        it('should select nothing when nothing was placed during the session, even if something was before it', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            select(null);
+            controller.setSelectedSelectables([]);
+            changed.mockClear();
+            view.setActive.mockClear();
+
+            select(ComponentType.OrGate);
+            moveTo(400, 100);
+            select(null);
+
+            expect(changed).not.toHaveBeenCalled();
+            expect(view.setActive).not.toHaveBeenCalled();
+        });
+
+        it('should select nothing in a workspace that is not shown, then or after the next session', () => {
+            select(ComponentType.AndGate);
+            click(200, 100);
+            renderService.activeId = 'another-workspace';
+            select(null);
+
+            renderService.activeId = 'workspace-1';
+            select(ComponentType.AndGate);
+            select(null);
+
+            expect(changed).not.toHaveBeenCalled();
         });
     });
 

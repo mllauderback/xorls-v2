@@ -521,6 +521,8 @@ test.describe('Diagram workspace', () => {
             await diagram.clickFromCenterAt();
             const placed = await diagram.layer('component').drawn();
 
+            // the first ends the placement, which selects the component, and the second deselects it
+            await page.keyboard.press('Escape');
             await page.keyboard.press('Escape');
             await settle(diagram.page);
 

@@ -100,20 +100,24 @@ export class DiagramWorkspace {
 
     /**
      * Picks a component and places it at a point relative to the middle of the workspace, then presses Escape so
-     * nothing is left following the mouse.
+     * nothing is left following the mouse, and again so it isn't left selected.
      */
     async place(offset: Point = { x: 0, y: 0 }, type = 'AndGate'): Promise<void> {
         await this.pickPaletteComponent(type);
         await this.placePicked(offset);
     }
 
-    /** Places the picked component at a point relative to the middle of the workspace, then presses Escape. */
+    /**
+     * Places the picked component at a point relative to the middle of the workspace, then presses Escape twice: the
+     * first ends the placement, which selects the component, and the second deselects it.
+     */
     async placePicked(offset: Point = { x: 0, y: 0 }): Promise<void> {
         // come in from the side, so the ghost is shown before the click
         await this.moveFromCenterTo({ x: offset.x - 30, y: offset.y - 30 });
         await this.clickFromCenterAt(offset);
         await this.page.keyboard.press('Escape');
         await expect(this.palette.checkedCheckboxes).toHaveCount(0);
+        await this.page.keyboard.press('Escape');
         await settle(this.page);
     }
 

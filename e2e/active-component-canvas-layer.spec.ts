@@ -190,6 +190,8 @@ test.describe('Active component canvas layer', () => {
             await diagram.clickFromCenterAt();
             await diagram.clickFromCenterAt({ x: 160, y: 0 });
 
+            // the first ends the placement, which selects the last component, and the second deselects it
+            await page.keyboard.press('Escape');
             await page.keyboard.press('Escape');
             await settle(page);
 
