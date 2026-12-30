@@ -891,6 +891,168 @@ describe('DiagramController', () => {
         });
     });
 
+    describe('clicking to select', () => {
+        const changed = vi.fn<(selection: SelectableSelection) => void>();
+        const cleared = vi.fn<() => void>();
+        let a: Placeable, b: Placeable;
+
+        beforeEach(() => {
+            attach();
+            changed.mockClear();
+            cleared.mockClear();
+            [a, b] = [0, 10].map(x => new AndGate({ x, y: 1 }, 2));
+            // the store reports back what is selected
+            controller.selectionChanged$.subscribe(selection => {
+                changed(selection);
+                controller.setSelectedSelectables(selection.selectables);
+            });
+            controller.selectionCleared$.subscribe(() => {
+                cleared();
+                controller.setSelectedSelectables([]);
+            });
+        });
+
+        function clickOn(clicked: Placeable | null, init: MouseEventInit = {}) {
+            view.selectableAt.mockReturnValueOnce(clicked);
+            click(0, 0, init);
+        }
+        /** Selects these, and forgets what that called. */
+        function start(...selected: Placeable[]) {
+            selected.forEach(placed => clickOn(placed, { ctrlKey: true }));
+            expect(controller['selected']).toEqual(selected);
+            [changed, cleared, view.setActive].forEach(mock => mock.mockClear());
+        }
+        function expectSelected(...selected: Placeable[]) {
+            expect(changed).toHaveBeenCalledOnce();
+            expect(changed.mock.lastCall![0].selectables.map(s => s.id)).toEqual(selected.map(placed => placed.id));
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith(selected);
+        }
+        function expectUnchanged() {
+            [changed, cleared, view.setActive].forEach(mock => expect(mock).not.toHaveBeenCalled());
+        }
+
+        it('should select the component at the diagram position of the click, and report it with its properties', () => {
+            view.selectableAt.mockReturnValueOnce(a);
+
+            click(60, 40);
+
+            expect(view.selectableAt).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 2 });
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([a]);
+            expect(changed).toHaveBeenCalledExactlyOnceWith({
+                selectables: [{ workspaceId: 'workspace-1', id: a.id, type: ComponentType.AndGate }],
+                properties: a.properties.serialize(),
+            });
+        });
+
+        it.each([{ name: 'the one selected', others: false }, { name: 'several, that one included', others: true }])(
+            'should select only the clicked component instead of $name', ({ others }) => {
+                start(...others ? [a, b] : [a]);
+
+                clickOn(b);
+
+                expectSelected(b);
+            });
+
+        it('should change nothing when the only selected component is clicked again', () => {
+            start(a);
+
+            clickOn(a);
+
+            expectUnchanged();
+        });
+
+        it.each([{ ctrlKey: true }, { metaKey: true }])('should add to the selection and take out of it with %o', init => {
+            start(a);
+
+            clickOn(b, init);
+            expectSelected(a, b);
+            expect(changed.mock.lastCall![0].properties).toBeUndefined(); // several have none to show
+
+            [changed, view.setActive].forEach(mock => mock.mockClear());
+            clickOn(a, init);
+            expectSelected(b);
+            expect(changed.mock.lastCall![0].properties).toEqual(b.properties.serialize());
+        });
+
+        it('should select nothing once the last selected component is taken out', () => {
+            start(a);
+
+            clickOn(a, { ctrlKey: true });
+
+            expectSelected();
+        });
+
+        it('should clear the selection when an empty part of the diagram is clicked, but not with Ctrl', () => {
+            start(a);
+
+            clickOn(null, { ctrlKey: true });
+            expectUnchanged();
+
+            clickOn(null);
+            expect(cleared).toHaveBeenCalledOnce();
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([]);
+
+            clickOn(null); // nothing left to clear
+            expect(cleared).toHaveBeenCalledOnce();
+        });
+
+        it('should clear a selection in another workspace when an empty part of this one is clicked', () => {
+            controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: 'x', type: ComponentType.AndGate }]);
+
+            clickOn(null);
+
+            expect(cleared).toHaveBeenCalledOnce();
+        });
+
+        it.each([
+            { name: 'another button', act: () => clickOn(a, { button: MouseButton.Right }) },
+            { name: 'a click in a workspace that is not shown', act: () => { renderService.activeId = 'workspace-2'; clickOn(a); } },
+            { name: 'a click that places a component', act: () => { select(ComponentType.OrGate); clickOn(a); } },
+            { name: 'a click the view cannot place', act: () => { view.offset = null; clickOn(a); } },
+        ])('should not select with $name', ({ act }) => {
+            act();
+
+            expectUnchanged();
+        });
+
+        it('should deselect what the store no longer has selected, such as after a click in another workspace', () => {
+            start(a, b);
+
+            controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: a.id, type: ComponentType.AndGate }]);
+
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([]);
+            expect(changed).not.toHaveBeenCalled(); // the store knows
+        });
+
+        describe('and editing its properties', () => {
+            function edit(target: Partial<Extract<SelectableProperties['target'], { kind: 'selected' }>> = {}) {
+                controller.setSelectableProperties({
+                    target: { kind: 'selected', workspaceId: 'workspace-1', id: a.id, type: ComponentType.AndGate, ...target },
+                    values: { 'Number of Inputs': { value: 5, readonly: false } },
+                });
+            }
+
+            it('should give the selected component the values from the store, and redraw it only when they changed', () => {
+                start(a);
+
+                edit();
+                edit();
+
+                expect(a.properties.get('Number of Inputs')?.value).toBe(5);
+                expect(view.setActive).toHaveBeenCalledExactlyOnceWith([a]);
+            });
+
+            it.each([{ id: 'another-component' }, { workspaceId: 'workspace-2' }])('should leave it alone when the values belong to %o', target => {
+                start(a);
+
+                edit(target);
+
+                expect(a.properties.get('Number of Inputs')?.value).toBe(2);
+                expect(view.setActive).not.toHaveBeenCalled();
+            });
+        });
+    });
+
     describe('ending a preview session', () => {
         const changed = vi.fn<(selection: SelectableSelection) => void>();
 

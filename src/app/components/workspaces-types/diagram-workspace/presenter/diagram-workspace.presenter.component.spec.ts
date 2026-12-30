@@ -9,6 +9,7 @@ import { RenderService } from '../../../../services/render/render.service';
 import type { WorkspaceSettingsState } from '../../../../store/settings/state';
 import type { DiagramWorkspaceState } from '../../../../store/workspace/state';
 import { createPlaceable } from '../../../../models/components/ComponentFactory';
+import type { Placeable } from '../../../../models/components/ComponentFactory';
 import type { Drawable, DrawState } from '../../../../models/Drawable';
 import { SelectionBox } from '../../../../models/SelectionBox';
 import { ComponentType } from '../../../../models/components/Component';
@@ -62,6 +63,7 @@ class MockRenderService {
     add = vi.fn();
     remove = vi.fn();
     panActiveDiagram = vi.fn();
+    redrawNow = vi.fn();
 }
 
 /** Stands in for a canvas layer: records which drawables were added/removed/redrawn. */
@@ -493,10 +495,78 @@ describe('DiagramWorkspacePresenterComponent', () => {
             });
         });
 
+        describe('setActive', () => {
+            let and: Placeable, or: Placeable, input: Placeable;
+
+            beforeEach(() => {
+                [and, or, input] = [ComponentType.AndGate, ComponentType.OrGate, ComponentType.Input]
+                    .map(type => createPlaceable(type, { x: 0, y: 0 }));
+                [and, or, input].forEach(placed => component.place(placed));
+            });
+
+            it('should move what becomes active to the active layer, and back to its own layer when it no longer is', () => {
+                component.setActive([and, input]);
+
+                expect(active.getDrawableList()).toEqual([and, input]);
+                expect(staticComponent.getDrawableList()).toEqual([or]);
+                expect(staticIO.getDrawableList()).toEqual([]);
+
+                component.setActive([or]);
+
+                expect(active.getDrawableList()).toEqual([or]);
+                expect(staticComponent.getDrawableList()).toEqual([and]);
+                expect(staticIO.getDrawableList()).toEqual([input]);
+            });
+
+            it.each([
+                { name: 'activating', arrange: () => { /* nothing is active */ }, act: () => component.setActive([and]), to: () => active, from: () => staticComponent },
+                { name: 'deactivating', arrange: () => component.setActive([and]), act: () => component.setActive([]), to: () => staticComponent, from: () => active },
+            ])('should draw it on the layer it goes to before taking it off the other when $name, so it does not flicker', ({ arrange, act, to, from }) => {
+                arrange();
+                renderService.redrawNow.mockClear();
+                from().redrawAll.mockClear();
+                renderService.redrawNow.mockImplementation(() => {
+                    expect(to().drawables).toContain(and);
+                    expect(from().drawables).toContain(and);
+                });
+
+                act();
+
+                expect(renderService.redrawNow).toHaveBeenCalledExactlyOnceWith('workspace-1', to());
+                expect(from().drawables).not.toContain(and);
+                expect(from().redrawAll).toHaveBeenCalled();
+            });
+
+            it('should only redraw what stays active, whose properties may have changed', () => {
+                component.setActive([and]);
+                [active, staticComponent].forEach(layer => layer.redrawAll.mockClear());
+                active.add.mockClear();
+
+                component.setActive([and]);
+
+                expect(active.redrawAll).toHaveBeenCalledOnce();
+                expect(active.add).not.toHaveBeenCalled();
+                expect(staticComponent.redrawAll).not.toHaveBeenCalled();
+            });
+        });
+
+        describe('selectableAt', () => {
+            it('should look on the active layer first, then the I/O layer, then the component layer', () => {
+                const [onComponentLayer, onIOLayer, firstActive, lastActive] = [gate(), gate(), gate(), gate()];
+                const onIO = vi.fn<() => Placeable | null>(() => onIOLayer);
+                Object.assign(staticComponent, { selectableAt: () => onComponentLayer });
+                Object.assign(staticIO, { selectableAt: onIO });
+                component.setActive([firstActive, lastActive]);
+
+                expect(component.selectableAt({ x: 3, y: 2 })).toBe(lastActive); // drawn over the first
+                expect(component.selectableAt({ x: 50, y: 2 })).toBe(onIOLayer);
+                onIO.mockReturnValue(null);
+                expect(component.selectableAt({ x: 50, y: 2 })).toBe(onComponentLayer);
+            });
+        });
+
         describe('deleteActive', () => {
             it('should take the active ones off the active layer, without putting them back on their own', () => {
-                const redrawNow = vi.fn();
-                Object.assign(renderService, { redrawNow });
                 const [and, or, input] = [ComponentType.AndGate, ComponentType.OrGate, ComponentType.Input]
                     .map(type => createPlaceable(type, { x: 0, y: 0 }));
                 [and, or, input].forEach(placed => component.place(placed));

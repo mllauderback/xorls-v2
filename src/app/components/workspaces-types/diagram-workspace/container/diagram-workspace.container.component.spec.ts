@@ -318,6 +318,24 @@ describe('DiagramWorkspaceContainerComponent', () => {
         });
     });
 
+    describe('selectionChanged', () => {
+        it('should put the selection in the store, in the Angular zone: a click reports it outside of it', () => {
+            const zone = TestBed.inject(NgZone);
+            const selection: SelectableSelection = {
+                selectables: [{ workspaceId: 'test-diagram-id', id: 'gate-1', type: ComponentType.AndGate }],
+                properties: { 'Label': { value: 'a', readonly: false } },
+            };
+            let inZone = false;
+            const dispatch = vi.spyOn(store, 'dispatch')
+                .mockImplementation((() => { inZone = NgZone.isInAngularZone(); }) as unknown as typeof store.dispatch);
+
+            zone.runOutsideAngular(() => controller.selectionChanged$.next(selection));
+
+            expect(dispatch).toHaveBeenCalledExactlyOnceWith(componentActions.selectSelectables(selection));
+            expect(inZone).toBe(true);
+        });
+    });
+
     describe('selectionCleared', () => {
         it('should clear the whole selection and go back to select mode when the controller reports Esc', () => {
             const dispatch = vi.spyOn(store, 'dispatch');

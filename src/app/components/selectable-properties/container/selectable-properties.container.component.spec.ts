@@ -74,6 +74,14 @@ describe('SelectablePropertiesContainerComponent', () => {
         expect(presenter().properties).toBe(list);
     });
 
+    it('should pass how many components are selected', () => {
+        store.overrideSelector(selectSelectedSelectables, ['a', 'b'].map(id => ({ workspaceId: 'w', id, type: ComponentType.AndGate })));
+        store.refreshState();
+        fixture.detectChanges();
+
+        expect(presenter().selectedCount).toBe(2);
+    });
+
     it('should put an edit in the store', () => {
         const dispatch = vi.spyOn(store, 'dispatch');
 

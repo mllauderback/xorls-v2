@@ -5,6 +5,7 @@ import { PaletteComponentCategories } from './state';
 import { initialComponentsState } from './feature';
 import { componentsReducer } from './feature';
 import * as actions from './actions';
+import { closeWorkspace } from '../workspace/actions';
 import { ComponentType } from '../../models/components/Component';
 
 function buildRecord(selectedClassName?: string): PaletteComponentRecord {
@@ -174,6 +175,27 @@ describe('components reducer functions', () => {
         });
     });
 
+    describe('closing a workspace', () => {
+        it('should deselect the components that were selected in it, and drop their properties', () => {
+            const state = componentsReducer(
+                buildState({ selectedSelectables: [placedGate()], selectableProperties: selectedProperties() }),
+                closeWorkspace({ workspaceId: 'workspace-1' })
+            );
+
+            expect(state.selectedSelectables).toEqual([]);
+            expect(state.selectableProperties).toBeNull();
+        });
+
+        it.each([
+            { name: 'a component selected in another workspace', overrides: { selectedSelectables: [placedGate()] } },
+            { name: 'a palette component', overrides: { selectedPaletteComponent: { type: ComponentType.AndGate, selected: true } } },
+        ])('should keep $name selected', ({ overrides }) => {
+            const state = buildState(overrides);
+
+            expect(componentsReducer(state, closeWorkspace({ workspaceId: 'workspace-2' }))).toBe(state);
+        });
+    });
+
     describe('componentsReducer', () => {
         it('should start with nothing selected', () => {
             expect(initialComponentsState.selectedPaletteComponent).toBeNull();
@@ -317,6 +339,18 @@ describe('components reducer functions', () => {
                 target: { kind: 'selected', workspaceId: 'workspace-1', id: 'gate-1', type: ComponentType.AndGate },
                 values,
             });
+        });
+
+        it('should show no properties for several selected components, even if some come with them', () => {
+            const selectables = [placedGate(), { ...placedGate(), id: 'gate-2' }];
+
+            const state = componentsReducer(
+                buildState({ selectedSelectables: [placedGate()], selectableProperties: selectedProperties() }),
+                actions.selectSelectables({ selectables, properties: selectedProperties().values })
+            );
+
+            expect(state.selectedSelectables).toEqual(selectables);
+            expect(state.selectableProperties).toBeNull();
         });
 
         it('should show no properties for a selected component that comes without them', () => {

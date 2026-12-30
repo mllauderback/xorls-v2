@@ -5,7 +5,8 @@ import { describe, beforeEach, it, expect, vi } from 'vitest';
 import { WorkspaceTabsComponent } from './workspace-tabs.component';
 import { RenderService } from '../../services/render/render.service';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { closeWorkspace } from '../../store/workspace/actions';
 import { resizeObserverInstances } from '../../../../vitest.setup';
 
 
@@ -117,6 +118,20 @@ describe('WorkspaceTabsComponent', () => {
         it('should stop render service on destroy', () => {
             fixture.destroy();
             expect(mockRenderService.stop).toHaveBeenCalledOnce();
+        });
+    });
+
+    describe('closeTab', () => {
+        it('should tell the store the workspace is closing while its tab is still there, then remove the tab', () => {
+            const [closed, kept] = component['tabs'];
+            const store = TestBed.inject(MockStore);
+            const dispatch = vi.spyOn(store, 'dispatch')
+                .mockImplementation((() => { expect(component['tabs']).toEqual([closed, kept]); }) as unknown as typeof store.dispatch);
+
+            component['closeTab'](0);
+
+            expect(dispatch).toHaveBeenCalledExactlyOnceWith(closeWorkspace({ workspaceId: closed.id }));
+            expect(component['tabs']).toEqual([kept]);
         });
     });
 

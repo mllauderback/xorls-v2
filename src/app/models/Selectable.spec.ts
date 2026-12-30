@@ -148,4 +148,13 @@ describe('BoundingBox', () => {
         expect(box.containsPoint({ x: 10.9, y: 22 }, { x: 10, y: 20 })).toBe(false);
         expect(box.containsPoint({ x: 15.1, y: 22 }, { x: 10, y: 20 })).toBe(false);
     });
+
+    it('should be inside an area that reaches all its edges, wherever it starts from the owner\'s position', () => {
+        const box = new BoundingBox(4, 6, -1, 1);
+        const position = { x: 10, y: 20 };
+
+        expect(box.isInside({ left: 11, top: 19, width: 4, height: 6 }, position)).toBe(true);
+        expect(box.isInside({ left: 11.1, top: 19, width: 4, height: 6 }, position)).toBe(false);
+        expect(box.isInside({ left: 11, top: 19.1, width: 4, height: 6 }, position)).toBe(false);
+    });
 });

@@ -66,6 +66,13 @@ describe('SelectablePropertiesComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('Nothing is selected.');
     });
 
+    it('should say how many components are selected when it is more than one', () => {
+        fixture.componentRef.setInput('selectedCount', 3);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent.trim()).toBe('3 components selected.');
+    });
+
     it('should show the kind of component the properties belong to', () => {
         show(ComponentType.AndGate, []);
 

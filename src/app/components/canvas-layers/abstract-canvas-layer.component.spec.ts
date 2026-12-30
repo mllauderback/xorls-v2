@@ -2,7 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import type { Drawable, DrawState } from '../../models/Drawable';
+import type { AbstractCanvasLayerComponent } from './abstract-canvas-layer.component';
+import { ActiveMouseCanvasLayerComponent } from './mouse-active-canvas-layer/active-mouse-canvas-layer.component';
+import { ActiveWireCanvasLayerComponent } from './active-wire-canvas-layer/active-wire-canvas-layer.component';
 import { ComponentCanvasLayerComponent } from './component-canvas-layer/component-canvas-layer.component';
+import { IOCanvasLayerComponent } from './io-canvas-layer/io-canvas-layer.component';
+import { WireCanvasLayerComponent } from './wire-canvas-layer/wire-canvas-layer.component';
 
 // AbstractCanvasLayerComponent can't be instantiated directly, so these tests go through a concrete layer.
 describe('AbstractCanvasLayerComponent', () => {
@@ -258,6 +263,33 @@ describe('AbstractCanvasLayerComponent', () => {
             expect(offscreen().scale).not.toHaveBeenCalled();
             expect(onscreen().scale).not.toHaveBeenCalled();
             expect(onscreen().setTransform).not.toHaveBeenCalled(); // the main canvas is a 1:1 copy of the offscreen one
+        });
+
+        it.each([
+            { name: 'component', type: ComponentCanvasLayerComponent },
+            { name: 'I/O', type: IOCanvasLayerComponent },
+            { name: 'wire', type: WireCanvasLayerComponent },
+            { name: 'active wire', type: ActiveWireCanvasLayerComponent },
+            { name: 'active mouse', type: ActiveMouseCanvasLayerComponent },
+        ])('does not bring back the last drawable of the $name layer when it is panned after the drawable was removed', ({ type }) => {
+            const fixture = TestBed.createComponent<AbstractCanvasLayerComponent>(type);
+            fixture.detectChanges();
+            const emptied = fixture.componentInstance;
+            const drawImage = vi.mocked(emptied.context!.drawImage);
+            const drawable = drawSpy();
+            emptied.add(drawable);
+            emptied.refresh(state(0));
+            const [withDrawable] = drawImage.mock.lastCall!;
+
+            emptied.removeDrawable(drawable);
+            emptied.redrawAll();
+            emptied.refresh(state(0));
+            drawImage.mockClear();
+            emptied.shiftViewportOffsetBy(10, 0);
+            emptied.refresh(state(0));
+
+            expect(drawImage).toHaveBeenCalledOnce();
+            expect(drawImage.mock.lastCall![0]).not.toBe(withDrawable);
         });
     });
 });
