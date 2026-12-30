@@ -54,6 +54,9 @@ export interface DiagramView {
      */
     setActive(placed: readonly Placeable[]): void;
 
+    /** Takes the active components and decorations out of the diagram. They don't go back to their own layers. */
+    deleteActive(): void;
+
     /**
      * The placed selectable at a point: the one shown on top, if there are several.
      *

@@ -29,7 +29,8 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
  * Handles what the user does in one diagram workspace: it follows the mouse and the keyboard, and decides what that
  * means. Moving the mouse previews the palette component that is waiting to be placed and a left click places it. When
  * nothing is waiting, a left click selects what was clicked, and one with Ctrl or Cmd held adds it to the selection or
- * takes it out, and a left drag selects what is fully inside the box it draws. A right or middle drag pans the diagram, and Esc cancels.
+ * takes it out, and a left drag selects what is fully inside the box it draws. Delete deletes what is selected. A right or
+ * middle drag pans the diagram, and Esc cancels.
  * While a pan button is held on the workspace the preview stays where it is on the diagram, so a drag carries it along
  * with the diagram instead of moving it over the diagram.
  *
@@ -64,7 +65,8 @@ export class DiagramController {
 
     /**
      * Emits when the user pressed Esc to deselect a component or cancel a placement, or clicked an empty part of the
-     * diagram to deselect a component, while this workspace is the one shown. May emit outside the Angular zone.
+     * diagram to deselect a component, or deleted the selected ones, while this workspace is the one shown. May emit
+     * outside the Angular zone.
      */
     readonly selectionCleared$ = new Subject<void>();
 
@@ -138,8 +140,10 @@ export class DiagramController {
         this.pointerService.up$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onMouseUp());
         this.pointerService.cancel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onPointerCancel());
 
-        // Every open workspace registers this, but only the one being shown handles it.
-        this.keyboardService.on('Escape', () => this.onEscape(), { enabled: () => this.isActive(), destroyRef: this.destroyRef });
+        // Every open workspace registers these, but only the one being shown handles them.
+        const whileShown = { enabled: () => this.isActive(), destroyRef: this.destroyRef };
+        this.keyboardService.on('Escape', () => this.onEscape(), whileShown);
+        this.keyboardService.on('Delete', () => this.onDelete(), whileShown);
 
         this.ensureGhost();
     }
@@ -231,6 +235,21 @@ export class DiagramController {
             return true;
         }
         if (!this.paletteComponent && this.selectedSelectables.length === 0) return false;
+        this.selectionCleared$.next();
+        return true;
+    }
+
+    /**
+     * Delete deletes the components selected in this workspace, and reports that nothing is selected anymore. It does
+     * nothing while a selection box is being drawn, because Esc can still put back what was selected before the box.
+     *
+     * @returns True if there was something to delete. Otherwise Delete is left for whatever else wants it.
+     */
+    private onDelete(): boolean {
+        if (this.selectionBox || this.selected.length === 0) return false;
+        // before reporting it, so the deleted ones aren't put back on their own layers when the store deselects them
+        this.selected = [];
+        this.view!.deleteActive();
         this.selectionCleared$.next();
         return true;
     }

@@ -88,8 +88,9 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
     }
 
     /**
-     * Esc was pressed or an empty part of the diagram was clicked: end the placement and deselect the placed components,
-     * un-highlight the palette, and go back to selecting. A click arrives outside the Angular zone.
+     * Esc was pressed, an empty part of the diagram was clicked or the selected components were deleted: end the
+     * placement and deselect the placed components, un-highlight the palette, and go back to selecting. A click arrives
+     * outside the Angular zone.
      */
     protected onSelectionCleared() {
         this.zone.run(() => {

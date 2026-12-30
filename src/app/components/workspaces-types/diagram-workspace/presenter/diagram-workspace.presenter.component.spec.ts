@@ -493,6 +493,29 @@ describe('DiagramWorkspacePresenterComponent', () => {
             });
         });
 
+        describe('deleteActive', () => {
+            it('should take the active ones off the active layer, without putting them back on their own', () => {
+                const redrawNow = vi.fn();
+                Object.assign(renderService, { redrawNow });
+                const [and, or, input] = [ComponentType.AndGate, ComponentType.OrGate, ComponentType.Input]
+                    .map(type => createPlaceable(type, { x: 0, y: 0 }));
+                [and, or, input].forEach(placed => component.place(placed));
+                component.setActive([and, input]);
+                active.redrawAll.mockClear();
+
+                component.deleteActive();
+
+                expect(active.getDrawableList()).toEqual([]);
+                expect(active.redrawAll).toHaveBeenCalled();
+                expect(staticComponent.getDrawableList()).toEqual([or]);
+                expect(staticIO.getDrawableList()).toEqual([]);
+
+                component.setActive([]); // they are not active anymore, so nothing goes back
+                expect(staticComponent.getDrawableList()).toEqual([or]);
+                expect(staticIO.getDrawableList()).toEqual([]);
+            });
+        });
+
         describe('setCursor', () => {
             it('should set the cursor of the host element', () => {
                 component.setCursor('grabbing');

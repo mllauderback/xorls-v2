@@ -11,7 +11,7 @@ import { ActiveWireCanvasLayerComponent } from "../../../canvas-layers/active-wi
 import { ActiveMouseCanvasLayerComponent } from '../../../canvas-layers/mouse-active-canvas-layer/active-mouse-canvas-layer.component';
 import { RenderService } from '../../../../services/render/render.service';
 import { canvasToDiagram } from '../../../../services/render/view-transform';
-import type { AbstractCanvasLayerComponent } from '../../../canvas-layers/abstract-canvas-layer.component';
+import { AbstractCanvasLayerComponent } from '../../../canvas-layers/abstract-canvas-layer.component';
 import type { SelectableCanvasLayerComponent } from '../../../canvas-layers/selectable-canvas-layer.component';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import { isIOComponent } from '../../../../models/components/ComponentFactory';
@@ -163,6 +163,18 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
         moves.forEach(move => move.from.removeDrawable(move.placed));
         // the ones that stay active are redrawn too, because their properties may have changed
         new Set([...moves.map(move => move.from), ...placed.map(p => this.layersOf(p).active)]).forEach(layer => layer.redrawAll());
+    }
+
+    deleteActive(): void {
+        const deleted = this.active;
+        this.active = [];
+        const affectedLayers = new Set<AbstractCanvasLayerComponent>();
+        for (const placed of deleted) {
+            const layer = this.layersOf(placed).active;
+            layer.removeDrawable(placed);
+            affectedLayers.add(layer);
+        }
+        affectedLayers.forEach(layer => layer.redrawAll());
     }
 
     /**

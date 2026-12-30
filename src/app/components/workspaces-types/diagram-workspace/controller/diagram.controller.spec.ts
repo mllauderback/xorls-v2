@@ -57,6 +57,7 @@ class FakeView implements DiagramView {
     hideSelectionBox = vi.fn<(box: SelectionBox) => void>();
     place = vi.fn<(placed: Placeable) => void>();
     setActive = vi.fn<(placed: readonly Placeable[]) => void>();
+    deleteActive = vi.fn<() => void>();
     selectableAt = vi.fn<DiagramView['selectableAt']>(() => null);
     selectablesInside = vi.fn<DiagramView['selectablesInside']>(() => []);
     setCursor = vi.fn<(cursor: string) => void>();
@@ -98,10 +99,13 @@ describe('DiagramController', () => {
     function releaseButton(button: Button, x: number, y: number, target: EventTarget = view.element) {
         return target.dispatchEvent(pointer('pointerup', x, y, { button }));
     }
-    function pressEsc(target: EventTarget = document.body) {
-        const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    function pressKey(key: string, target: EventTarget = document.body) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
         target.dispatchEvent(event);
         return event;
+    }
+    function pressEsc(target?: EventTarget) {
+        return pressKey('Escape', target);
     }
 
     beforeEach(() => {
@@ -1104,6 +1108,84 @@ describe('DiagramController', () => {
             // only the ghost that replaced it goes, not the component that was placed
             expect(view.hidePreview).toHaveBeenCalledOnce();
             expect(view.hidePreview).not.toHaveBeenCalledWith(placed);
+        });
+    });
+
+    describe('pressing Delete', () => {
+        const cleared = vi.fn<() => void>();
+        let a: Placeable, b: Placeable;
+
+        beforeEach(() => {
+            attach();
+            cleared.mockClear();
+            [a, b] = [0, 10].map(x => new AndGate({ x, y: 1 }, 2));
+            // the store reports back what is selected
+            controller.selectionChanged$.subscribe(({ selectables }) => controller.setSelectedSelectables(selectables));
+            controller.selectionCleared$.subscribe(() => {
+                cleared();
+                controller.setSelectedSelectables([]);
+            });
+        });
+
+        function selectBoth() {
+            view.selectableAt.mockReturnValueOnce(a).mockReturnValueOnce(b);
+            click(0, 0);
+            click(0, 0, { ctrlKey: true });
+            expect(controller['selected']).toEqual([a, b]);
+            view.setActive.mockClear();
+        }
+
+        it('should delete everything selected and report the selection cleared, without putting anything back', () => {
+            selectBoth();
+
+            const event = pressKey('Delete');
+
+            expect(view.deleteActive).toHaveBeenCalledOnce();
+            expect(view.setActive).not.toHaveBeenCalled();
+            expect(cleared).toHaveBeenCalledOnce();
+            expect(controller['selected']).toEqual([]);
+            expect(event.defaultPrevented).toBe(true);
+        });
+
+        it.each([
+            { name: 'nothing is selected', arrange: () => { /* nothing */ } },
+            {
+                name: 'the selection is in another workspace',
+                arrange: () => controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: 'x', type: ComponentType.AndGate }]),
+            },
+            { name: 'this workspace is not shown', arrange: () => { selectBoth(); renderService.activeId = 'workspace-2'; } },
+        ])('should leave the key alone when $name', ({ arrange }) => {
+            arrange();
+
+            const event = pressKey('Delete');
+
+            expect(view.deleteActive).not.toHaveBeenCalled();
+            expect(cleared).not.toHaveBeenCalled();
+            expect(event.defaultPrevented).toBe(false);
+        });
+
+        it('should delete nothing while typing in a field', () => {
+            selectBoth();
+            const input = document.createElement('input');
+            document.body.append(input);
+
+            pressKey('Delete', input);
+            input.remove();
+
+            expect(view.deleteActive).not.toHaveBeenCalled();
+        });
+
+        it('should delete nothing while a selection box is drawn, so Esc can still put the selection back', () => {
+            selectBoth();
+            view.selectablesInside.mockReturnValue([a]);
+            pressButton(MouseButton.Left, 0, 0);
+            view.element.dispatchEvent(pointer('pointermove', 140, 140, { buttons: HELD[MouseButton.Left] }));
+
+            pressKey('Delete');
+            expect(view.deleteActive).not.toHaveBeenCalled();
+
+            pressEsc();
+            expect(controller['selected']).toEqual([a, b]);
         });
     });
 
