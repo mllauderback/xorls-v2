@@ -6,7 +6,7 @@ import { expect } from './support/draw-matchers';
 import { test } from './support/test';
 import { WorkspaceTabs } from './support/workspace-tabs';
 
-const BLUE = { r: 0, g: 0, b: 255 };
+const BLUE = { r: 0, g: 0, b: 255, a: 255 };
 
 /** Pressing the mouse on a placed component selects it: it moves to the active layer, and the panel shows its properties. */
 test.describe('Click selection', () => {
@@ -46,7 +46,7 @@ test.describe('Click selection', () => {
 
         const { component, active } = await drawn();
         expect(component).toBeNull();
-        expect(active!.color).toMatchObject(BLUE);
+        expect(await diagram.layer('activeComponent').colors()).toMatchColor(BLUE);
         for (const side of ['left', 'top', 'right', 'bottom'] as const) {
             expect(Math.abs(active![side] - before.component![side]), side).toBeLessThanOrEqual(1); // its lines are bolder
         }
@@ -89,9 +89,9 @@ test.describe('Click selection', () => {
 
             await deselect();
 
-            const { component, active } = await drawn();
+            const { component } = await drawn();
             expect(component).toEqual(before.component);
-            expect(active?.color).not.toEqual(expect.objectContaining(BLUE)); // a picked one can have its gray ghost there
+            expect(await diagram.layer('activeComponent').colors()).not.toMatchColor(BLUE);
             await expect(diagram.palette.propertiesPanel).not.toContainText('AndGate Properties');
         });
     }
