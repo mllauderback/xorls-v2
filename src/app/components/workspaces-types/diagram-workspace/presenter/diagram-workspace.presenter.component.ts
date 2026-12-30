@@ -16,6 +16,7 @@ import type { SelectableCanvasLayerComponent } from '../../../canvas-layers/sele
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import { isIOComponent } from '../../../../models/components/ComponentFactory';
 import type { Drawable } from '../../../../models/Drawable';
+import type { Box } from '../../../../models/orientation';
 import type { Point } from '../../../../models/Point';
 import type { Selectable } from '../../../../models/Selectable';
 import type { SelectionBox } from '../../../../models/SelectionBox';
@@ -180,6 +181,15 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
         return this.active.filter(placed => placed.isSelected(point)).at(-1)
             ?? this.ioCanvasLayerComponent.selectableAt(point)
             ?? this.componentCanvasLayerComponent.selectableAt(point);
+    }
+
+    /** The active ones are looked at separately: they have left the layers that can be searched. */
+    selectablesInside(area: Box): Selectable[] {
+        return [
+            ...this.componentCanvasLayerComponent.selectablesInside(area),
+            ...this.ioCanvasLayerComponent.selectablesInside(area),
+            ...this.active.filter(placed => placed.isInside(area)),
+        ];
     }
 
     setCursor(cursor: string): void {

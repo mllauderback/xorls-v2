@@ -1,5 +1,6 @@
 import { Directive } from "@angular/core";
 import type { Drawable } from "../../models/Drawable";
+import type { Box } from "../../models/orientation";
 import type { Point } from "../../models/Point";
 import { Selectable } from "../../models/Selectable";
 import { SelectableIndex } from "../../models/SelectableIndex";
@@ -7,7 +8,7 @@ import { AbstractCanvasLayerComponent } from "./abstract-canvas-layer.component"
 
 /**
  * A layer whose drawables can be selected. It keeps an index of them alongside its drawable list, to find the one at a
- * point quickly.
+ * point, or the ones in an area, quickly.
  */
 @Directive()
 export abstract class SelectableCanvasLayerComponent extends AbstractCanvasLayerComponent {
@@ -54,5 +55,14 @@ export abstract class SelectableCanvasLayerComponent extends AbstractCanvasLayer
         // later in the drawable list is drawn over earlier
         const topIndex = Math.max(...found.map(selectable => this.drawableList.indexOf(selectable as Selectable & Drawable)));
         return this.drawableList[topIndex] as Selectable & Drawable;
+    }
+
+    /**
+     * The selectables on this layer that are fully inside an area, in the order they are drawn.
+     * @param area The area, in diagram coordinates
+     */
+    selectablesInside(area: Box): Selectable[] {
+        const orderOf = (selectable: Selectable) => this.drawOrder.get(selectable as Selectable & Drawable)!;
+        return this.selectableIndex.allInside(area).sort((a, b) => orderOf(a) - orderOf(b));
     }
 }

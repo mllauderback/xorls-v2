@@ -58,6 +58,7 @@ class FakeView implements DiagramView {
     place = vi.fn<(placed: Placeable) => void>();
     setActive = vi.fn<(placed: readonly Placeable[]) => void>();
     selectableAt = vi.fn<DiagramView['selectableAt']>(() => null);
+    selectablesInside = vi.fn<DiagramView['selectablesInside']>(() => []);
     setCursor = vi.fn<(cursor: string) => void>();
     focus = vi.fn<() => void>();
 }
@@ -1249,26 +1250,121 @@ describe('DiagramController', () => {
             expect(view.showSelectionBox).toHaveBeenCalledOnce();
         });
 
-        it('should leave the selection alone, whether the box is released or canceled with Esc', () => {
-            const cleared = vi.fn();
-            controller.selectionCleared$.subscribe(cleared);
-            controller.setSelectedSelectables([{ workspaceId: 'workspace-1', id: 'a', type: ComponentType.AndGate }]);
+        describe('selecting', () => {
+            const changed = vi.fn<(ids: string[]) => void>();
+            let a: Placeable, b: Placeable, c: Placeable;
 
-            // back to where it started, so the release alone would look like a click on an empty part
-            pressButton(MouseButton.Left, 100, 60);
-            drag(200, 120);
-            drag(100, 60);
-            releaseButton(MouseButton.Left, 100, 60);
-            expect(cleared).not.toHaveBeenCalled();
+            beforeEach(() => {
+                changed.mockClear();
+                // the gates are 6 cells wide and 4 high
+                [a, b, c] = [0, 10, 20].map(x => new AndGate({ x, y: 1 }, 2));
+                view.selectablesInside.mockImplementation(area => [a, b, c].filter(gate => gate.isInside(area)));
+                // the store reports back what was selected
+                controller.selectionChanged$.subscribe(({ selectables }) => {
+                    changed(selectables.map(s => s.id));
+                    controller.setSelectedSelectables(selectables);
+                });
+            });
 
-            pressButton(MouseButton.Left, 100, 60);
-            drag(200, 120);
-            expect(pressEsc().defaultPrevented).toBe(true);
-            releaseButton(MouseButton.Left, 100, 60);
-            expect(cleared).not.toHaveBeenCalled();
+            function selected() {
+                return controller['selected'];
+            }
+            /** Clicks a gate to select it. */
+            function clickOn(gate: Placeable) {
+                view.selectableAt.mockReturnValueOnce(gate);
+                click(0, 0);
+                changed.mockClear();
+            }
+            /** Presses at the top left of the diagram. Dragging to 140, 340 and 540 covers one, two and three gates. */
+            function press(init: MouseEventInit = {}) {
+                view.element.dispatchEvent(pointer('pointerdown', 0, 0, init));
+            }
 
-            pressEsc();
-            expect(cleared).toHaveBeenCalledOnce();
+            it('should select what is fully inside the box while it is dragged, and deselect what no longer is', () => {
+                press();
+                drag(115, 140); // a pixel or so short of the first gate
+                expect(changed).not.toHaveBeenCalled();
+
+                drag(140, 140);
+                expect(selected()).toEqual([a]);
+                drag(340, 140);
+                expect(selected()).toEqual([a, b]);
+                drag(140, 140);
+                expect(selected()).toEqual([a]);
+
+                releaseButton(MouseButton.Left, 140, 140);
+                expect(selected()).toEqual([a]);
+                expect(view.setActive).toHaveBeenLastCalledWith([a]);
+            });
+
+            it('should only report the selection when it changes', () => {
+                press();
+                drag(140, 140);
+                drag(150, 140);
+                drag(160, 140);
+
+                expect(changed).toHaveBeenCalledExactlyOnceWith([a.id]);
+            });
+
+            it('should replace the selection, even with nothing inside the box', () => {
+                clickOn(c);
+                press();
+                drag(40, 40);
+
+                expect(selected()).toEqual([]);
+                expect(changed).toHaveBeenCalledExactlyOnceWith([]);
+            });
+
+            it.each([{ ctrlKey: true }, { metaKey: true }])('should add to the selection when the drag starts with %o', init => {
+                clickOn(a);
+                press(init);
+                drag(40, 40);
+                expect(selected()).toEqual([a]);
+
+                drag(340, 140); // over the selected one too
+                expect(selected()).toEqual([a, b]);
+                drag(40, 40);
+                expect(selected()).toEqual([a]);
+            });
+
+            it.each([
+                { name: 'Esc is pressed', cancel: () => { pressEsc(); } },
+                { name: 'the browser cancels the pointer', cancel: () => { window.dispatchEvent(pointer('pointercancel', 340, 140)); } },
+            ])('should put the selection back when $name', ({ cancel }) => {
+                clickOn(c);
+                press();
+                drag(340, 140);
+                expect(selected()).toEqual([a, b]);
+
+                cancel();
+                releaseButton(MouseButton.Left, 340, 140);
+
+                expect(selected()).toEqual([c]);
+                expect(changed).toHaveBeenLastCalledWith([c.id]);
+            });
+
+            it('should keep the selection when the button is released where the drag started, which is not a click', () => {
+                clickOn(a);
+                press({ ctrlKey: true });
+                drag(340, 140);
+                drag(0, 0);
+                view.selectableAt.mockReturnValueOnce(a); // a ctrl+click would take it out
+                releaseButton(MouseButton.Left, 0, 0);
+
+                expect(selected()).toEqual([a]);
+            });
+
+            it('should end a selection in another workspace, unless the box adds to the selection', () => {
+                controller.setSelectedSelectables([{ workspaceId: 'workspace-2', id: 'x', type: ComponentType.AndGate }]);
+                press({ ctrlKey: true });
+                drag(40, 40);
+                releaseButton(MouseButton.Left, 40, 40);
+                expect(changed).not.toHaveBeenCalled();
+
+                press();
+                drag(40, 40);
+                expect(changed).toHaveBeenCalledExactlyOnceWith([]);
+            });
         });
 
         it('should keep the start on the diagram and the other corner under the pointer when it is zoomed', () => {

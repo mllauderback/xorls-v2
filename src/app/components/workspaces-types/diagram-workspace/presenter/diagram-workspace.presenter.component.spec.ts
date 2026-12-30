@@ -274,6 +274,24 @@ describe('DiagramWorkspacePresenterComponent', () => {
             });
         });
 
+        describe('selectablesInside', () => {
+            it('should give what is inside on the component and I/O layers, and the active ones, which are on neither', () => {
+                const [onComponentLayer, onIOLayer, activeInside, activeOutside] = [gate(), gate(), gate(), gate()];
+                activeOutside.position = { x: 5, y: 0 };
+                const area = { left: 0, top: 0, width: 10, height: 10 };
+                const componentInside = vi.fn(() => [onComponentLayer]);
+                Object.assign(staticComponent, { selectablesInside: componentInside });
+                Object.assign(staticIO, { selectablesInside: () => [onIOLayer] });
+                Object.assign(component, { active: [activeInside, activeOutside] });
+
+                const inside = component.selectablesInside(area);
+
+                expect(componentInside).toHaveBeenCalledWith(area);
+                expect(inside).toHaveLength(3);
+                [onComponentLayer, onIOLayer, activeInside].forEach((placed, i) => expect(inside[i]).toBe(placed));
+            });
+        });
+
         describe('viewReady', () => {
             it('should emit the presenter itself once its layers are registered', () => {
                 const fresh = TestBed.createComponent(DiagramWorkspacePresenterComponent);

@@ -1,5 +1,6 @@
 import type { Drawable } from '../../../../models/Drawable';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
+import type { Box } from '../../../../models/orientation';
 import type { Point } from '../../../../models/Point';
 import type { Selectable } from '../../../../models/Selectable';
 import type { SelectionBox } from '../../../../models/SelectionBox';
@@ -60,6 +61,13 @@ export interface DiagramView {
      * @returns The selectable, or null if the point is on an empty part of the diagram
      */
     selectableAt(point: Point): Selectable | null;
+
+    /**
+     * The placed selectables that are fully inside an area, selected or not.
+     *
+     * @param area The area, in diagram coordinates
+     */
+    selectablesInside(area: Box): Selectable[];
 
     /** Sets the mouse cursor over the diagram. */
     setCursor(cursor: string): void;

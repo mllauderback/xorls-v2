@@ -29,7 +29,7 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
  * Handles what the user does in one diagram workspace: it follows the mouse and the keyboard, and decides what that
  * means. Moving the mouse previews the palette component that is waiting to be placed and a left click places it. When
  * nothing is waiting, a left click selects what was clicked, and one with Ctrl or Cmd held adds it to the selection or
- * takes it out, and a left drag draws a selection box. A right or middle drag pans the diagram, and Esc cancels.
+ * takes it out, and a left drag selects what is fully inside the box it draws. A right or middle drag pans the diagram, and Esc cancels.
  * While a pan button is held on the workspace the preview stays where it is on the diagram, so a drag carries it along
  * with the diagram instead of moving it over the diagram.
  *
@@ -66,7 +66,7 @@ export class DiagramController {
     readonly selectionCleared$ = new Subject<void>();
 
     /**
-     * Emits when clicking placed components changed which are selected: all that are selected now, in this workspace, and
+     * Emits when clicking placed components or dragging a selection box changed which are selected: all that are selected now, in this workspace, and
      * the properties of the component if it is only one. May emit outside the Angular zone.
      */
     readonly selectionChanged$ = new Subject<SelectableSelection>();
@@ -102,6 +102,10 @@ export class DiagramController {
     private boxPress: Point | null = null;
     /** The selection box being drawn, if any. */
     private selectionBox: SelectionBox | null = null;
+    /** Whether the selection box adds to the selection, because Ctrl or Cmd was held when the button went down. */
+    private boxAdds = false;
+    /** What was selected in this workspace when the selection box was started. */
+    private selectedBeforeBox: Placeable[] = [];
 
     /**
      * Starts controlling a view. Everything the controller was told before this is applied.
@@ -126,7 +130,7 @@ export class DiagramController {
         // releasing ends the grab wherever the pointer is, even if the drag left the workspace. So does the browser
         // taking the pointer away.
         this.pointerService.up$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onMouseUp());
-        this.pointerService.cancel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onMouseUp());
+        this.pointerService.cancel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onPointerCancel());
 
         // Every open workspace registers this, but only the one being shown handles it.
         this.keyboardService.on('Escape', () => this.onEscape(), { enabled: () => this.isActive(), destroyRef: this.destroyRef });
@@ -197,13 +201,13 @@ export class DiagramController {
 
     /**
      * Esc clears the selection: a pending ghost disappears, the palette is un-highlighted and placed components are
-     * deselected. While a selection box is being drawn, Esc only cancels the box. The keyboard service already leaves out typing in a field and keys something else handled.
+     * deselected. While a selection box is being drawn, Esc only cancels the box, which puts back the selection from before it. The keyboard service already leaves out typing in a field and keys something else handled.
      *
      * @returns True if there was a box or a selection to clear. Otherwise Esc is left for whatever else wants it.
      */
     private onEscape(): boolean {
         if (this.selectionBox) {
-            this.discardSelectionBox();
+            this.cancelSelectionBox();
             return true;
         }
         if (!this.paletteComponent && this.selectedSelectables.length === 0) return false;
@@ -296,6 +300,7 @@ export class DiagramController {
         this.panPressed = PAN_BUTTONS.includes(event.button);
         const canDrawBox = event.button === MouseButton.Left && !this.paletteComponent;
         this.boxPress = canDrawBox ? { x: event.clientX, y: event.clientY } : null;
+        this.boxAdds = event.ctrlKey || event.metaKey;
     }
 
     /**
@@ -402,22 +407,48 @@ export class DiagramController {
             if (!start) return;
             this.boxPress = null;
             this.selectionBox = new SelectionBox(start, start);
+            this.selectedBeforeBox = this.selected;
         }
         this.moveSelectionBoxTo(pointer);
     }
 
     /**
-     * Moves the corner of the selection box that follows the mouse, if a box is being drawn.
+     * Moves the corner of the selection box that follows the mouse, if a box is being drawn, and selects what is fully
+     * inside it now. A box that adds to the selection keeps what was selected before it too.
      * @param pointer Pointer position in client coordinates
      */
     private moveSelectionBoxTo(pointer: Point) {
-        const end = this.selectionBox && this.view!.clientToDiagram(pointer);
+        const box = this.selectionBox;
+        const end = box && this.view!.clientToDiagram(pointer);
         if (!end) return;
-        this.selectionBox!.end = end;
-        this.view!.showSelectionBox(this.selectionBox!);
+        box.end = end;
+        this.view!.showSelectionBox(box);
+
+        const kept = this.boxAdds ? this.selectedBeforeBox : [];
+        this.selectForBox([...kept, ...this.view!.selectablesInside(box.bounds).filter(isPlaceable)]);
     }
 
-    /** Removes the selection box, if one is being drawn. */
+    /**
+     * Makes these the selected components, if they aren't already. The ones that stay selected keep their order.
+     * There is one selection for all workspaces, so a box that doesn't add to it also ends one in another workspace.
+     */
+    private selectForBox(placed: Placeable[]) {
+        const wanted = new Set(placed);
+        const staying = this.selected.filter(p => wanted.has(p));
+        const arriving = [...wanted].filter(p => !this.selected.includes(p));
+        const endsOther = !this.boxAdds && this.selectedSelectables.some(s => s.workspaceId !== this.workspaceId);
+        if (arriving.length === 0 && staying.length === this.selected.length && !endsOther) return;
+        this.select([...staying, ...arriving]);
+    }
+
+    /** Removes the selection box, if one is being drawn, and puts back the selection from before it. */
+    private cancelSelectionBox() {
+        if (!this.selectionBox) return;
+        this.discardSelectionBox();
+        this.selectForBox(this.selectedBeforeBox);
+    }
+
+    /** Removes the selection box, if one is being drawn. What it selected stays selected. */
     private discardSelectionBox() {
         const box = this.selectionBox;
         this.selectionBox = null;
@@ -431,6 +462,13 @@ export class DiagramController {
         // eventually link mouse mode to a cursor style using the store
         this.panning = true;
         this.view!.setCursor('grabbing');
+    }
+
+    private endPan() {
+        this.panPressed = false;
+        if (!this.panning) return;
+        this.panning = false;
+        this.view?.setCursor('default');
     }
 
     /** Takes the keyboard focus from non-editable targets when the pointer comes over the diagram. */
@@ -464,13 +502,16 @@ export class DiagramController {
         this.moveSelectionBoxTo(pointer);
     }
 
+    /** The browser took the pointer away: like a release, but a selection box is canceled. */
+    private onPointerCancel() {
+        this.cancelSelectionBox();
+        this.endPan();
+    }
+
     /** Lets the ghost follow the mouse again, removes the selection box, and ends a pan. */
     private onMouseUp() {
-        this.panPressed = false;
         this.discardSelectionBox();
-        if (!this.panning) return;
-        this.panning = false;
-        this.view?.setCursor('default');
+        this.endPan();
     }
 
     /**

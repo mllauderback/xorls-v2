@@ -1,3 +1,4 @@
+import type { Box } from "./orientation";
 import type { Point } from "./Point";
 import type { Selectable } from "./Selectable";
 
@@ -14,8 +15,8 @@ function keyOf(bucketX: number, bucketY: number): string {
 }
 
 /**
- * Finds the selectables at a point without checking every one. The diagram is divided into square buckets, and each
- * selectable is listed in every bucket its bounding box touches, so only the bucket the point is in has to be checked.
+ * Finds the selectables at a point or in an area without checking every one. The diagram is divided into square buckets, and each
+ * selectable is listed in every bucket its bounding box touches, so only the buckets of the point or area have to be checked.
  * Buckets with nothing in them aren't stored: a point in one is known to be on nothing right away.
  *
  * The index can't tell when a bounding box changes. Call update after moving a selectable or changing a property that
@@ -65,20 +66,40 @@ export class SelectableIndex {
     }
 
     /**
-     * The keys of every bucket the selectable's bounding box touches. The box's right and bottom edges count as inside
-     * it, so a box that ends exactly where a bucket starts is in that bucket too.
+     * Every selectable whose whole bounding box is inside an area, in no particular order.
+     * @param area The area, in diagram coordinates
      */
-    private keysCovering(selectable: Selectable): string[] {
-        const box = selectable.getBoundingBox();
-        const left = selectable.position.x + box.left;
-        const top = selectable.position.y + box.top;
-        const lastX = toBucket(left + box.width);
-        const lastY = toBucket(top + box.height);
+    allInside(area: Box): Selectable[] {
+        const { firstX, firstY, lastX, lastY } = this.bucketsTouching(area);
+        const bucketCount = (lastX - firstX + 1) * (lastY - firstY + 1);
+        // a big area can cover more buckets than there are selectables, and then checking them all is less work
+        const candidates = bucketCount > this.keysOf.size
+            ? [...this.keysOf.keys()]
+            // a selectable can be in several of the buckets
+            : [...new Set(this.keysTouching(area).flatMap(key => [...this.buckets.get(key) ?? []]))];
+        return candidates.filter(selectable => selectable.isInside(area));
+    }
 
+    /** The keys of every bucket the selectable's bounding box touches. */
+    private keysCovering(selectable: Selectable): string[] {
+        const { left, top, width, height } = selectable.getBoundingBox();
+        return this.keysTouching({ left: selectable.position.x + left, top: selectable.position.y + top, width, height });
+    }
+
+    private keysTouching(area: Box): string[] {
+        const { firstX, firstY, lastX, lastY } = this.bucketsTouching(area);
         const keys: string[] = [];
-        for (let x = toBucket(left); x <= lastX; x++) {
-            for (let y = toBucket(top); y <= lastY; y++) keys.push(keyOf(x, y));
+        for (let x = firstX; x <= lastX; x++) {
+            for (let y = firstY; y <= lastY; y++) keys.push(keyOf(x, y));
         }
         return keys;
+    }
+
+    /**
+     * The first and last bucket an area touches, along each axis. Its right and bottom edges count as inside it, so an
+     * area that ends exactly where a bucket starts touches that bucket too.
+     */
+    private bucketsTouching({ left, top, width, height }: Box) {
+        return { firstX: toBucket(left), firstY: toBucket(top), lastX: toBucket(left + width), lastY: toBucket(top + height) };
     }
 }
