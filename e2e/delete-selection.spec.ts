@@ -49,6 +49,21 @@ test.describe('Deleting the selection', () => {
         await expect(page.getByText('2 components selected')).toHaveCount(0);
     });
 
+    test('deletes nothing while the mouse button is held, before or during a drag', async ({ page }) => {
+        const gate = await diagram.moveFromCenterTo({ x: -100, y: 0 });
+        await page.mouse.down();
+        await page.keyboard.press('Delete');
+        expect((await drawn()).active).not.toBeNull();
+
+        await page.mouse.move(gate.x + 60, gate.y + 60, { steps: 5 });
+        await page.keyboard.press('Delete');
+        await page.mouse.up();
+        expect((await drawn()).active).not.toBeNull();
+
+        await page.keyboard.press('Delete');
+        expect(await drawn()).toMatchObject({ component: null, active: null });
+    });
+
     test('keeps the component while Delete is pressed in one of its property fields', async ({ page }) => {
         await diagram.clickFromCenterAt({ x: -100, y: 0 });
         const selected = await drawn();

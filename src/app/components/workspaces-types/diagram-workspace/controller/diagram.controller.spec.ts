@@ -891,7 +891,7 @@ describe('DiagramController', () => {
         });
     });
 
-    describe('clicking to select', () => {
+    describe('pressing to select', () => {
         const changed = vi.fn<(selection: SelectableSelection) => void>();
         const cleared = vi.fn<() => void>();
         let a: Placeable, b: Placeable;
@@ -942,6 +942,32 @@ describe('DiagramController', () => {
                 selectables: [{ workspaceId: 'workspace-1', id: a.id, type: ComponentType.AndGate }],
                 properties: a.properties.serialize(),
             });
+        });
+
+        it('should select when the button goes down, and change nothing when it is released', () => {
+            start(b);
+            view.selectableAt.mockReturnValue(a);
+
+            pressButton(MouseButton.Left, 60, 40);
+            expectSelected(a);
+
+            [changed, cleared, view.setActive].forEach(mock => mock.mockClear());
+            releaseButton(MouseButton.Left, 60, 40);
+            expectUnchanged();
+        });
+
+        it.each([
+            { name: 'select only it', init: {}, rest: () => [a] },
+            { name: 'take it out with Ctrl', init: { ctrlKey: true }, rest: () => [b] },
+        ])('should keep everything selected while one of them is pressed, and $name when it is released', ({ init, rest }) => {
+            start(a, b);
+            view.selectableAt.mockReturnValueOnce(a);
+
+            view.element.dispatchEvent(pointer('pointerdown', 0, 0, init));
+            expectUnchanged();
+
+            view.element.dispatchEvent(pointer('pointerup', 0, 0, init));
+            expectSelected(...rest());
         });
 
         it.each([{ name: 'the one selected', others: false }, { name: 'several, that one included', others: true }])(
@@ -1337,17 +1363,43 @@ describe('DiagramController', () => {
             expect(view.deleteActive).not.toHaveBeenCalled();
         });
 
-        it('should delete nothing while a selection box is drawn, so Esc can still put the selection back', () => {
-            selectBoth();
-            view.selectablesInside.mockReturnValue([a]);
-            pressButton(MouseButton.Left, 0, 0);
-            view.element.dispatchEvent(pointer('pointermove', 140, 140, { buttons: HELD[MouseButton.Left] }));
+        describe('while a mouse button is held', () => {
+            function dragTo(x: number, y: number, button: Button = MouseButton.Left) {
+                view.element.dispatchEvent(pointer('pointermove', x, y, { buttons: HELD[button] }));
+            }
 
-            pressKey('Delete');
-            expect(view.deleteActive).not.toHaveBeenCalled();
+            it.each<{ name: string, button?: Button, on?: () => Placeable, then?: () => void }>([
+                { name: 'pressed on a component', on: () => a },
+                { name: 'moving components', on: () => a, then: () => dragTo(140, 140) },
+                { name: 'moving components, canceled with Esc', on: () => a, then: () => { dragTo(140, 140); pressEsc(); } },
+                { name: 'drawing a selection box', then: () => { view.selectablesInside.mockReturnValue([a]); dragTo(140, 140); } },
+                { name: 'panning', button: MouseButton.Right, then: () => dragTo(140, 140, MouseButton.Right) },
+            ])('should delete nothing while $name, and delete again once released', ({ button = MouseButton.Left, on, then }) => {
+                selectBoth();
+                view.selectableAt.mockReturnValue(on?.() ?? null);
+                pressButton(button, 0, 0);
+                then?.();
+                const before = controller['selected'];
 
-            pressEsc();
-            expect(controller['selected']).toEqual([a, b]);
+                expect(pressKey('Delete').defaultPrevented).toBe(false);
+                expect(view.deleteActive).not.toHaveBeenCalled();
+                expect(controller['selected']).toEqual(before);
+
+                releaseButton(button, 140, 140);
+                pressKey('Delete');
+                expect(view.deleteActive).toHaveBeenCalledOnce();
+            });
+
+            it('should delete again once the browser cancels the pointer', () => {
+                selectBoth();
+                view.selectableAt.mockReturnValueOnce(a);
+                pressButton(MouseButton.Left, 0, 0);
+                window.dispatchEvent(pointer('pointercancel', 0, 0));
+
+                pressKey('Delete');
+
+                expect(view.deleteActive).toHaveBeenCalledOnce();
+            });
         });
     });
 
@@ -1482,6 +1534,145 @@ describe('DiagramController', () => {
         });
     });
 
+    describe('dragging components', () => {
+        let a: Placeable, b: Placeable, other: Placeable;
+
+        beforeEach(() => {
+            attach();
+            [a, b, other] = [0, 10, 20].map(x => new AndGate({ x, y: 1 }, 2));
+            controller.selectionChanged$.subscribe(({ selectables }) => controller.setSelectedSelectables(selectables));
+            controller.selectionCleared$.subscribe(() => controller.setSelectedSelectables([]));
+        });
+
+        /** Presses on something, 3 pixels off a grid point. A cell is 20 pixels. */
+        function press(on: Placeable | null, init: MouseEventInit = {}) {
+            view.selectableAt.mockReturnValueOnce(on);
+            view.element.dispatchEvent(pointer('pointerdown', 43, 43, init));
+        }
+        /** Drags to this far from the press, in pixels. */
+        function drag(dx: number, dy: number, buttons = 1) {
+            view.element.dispatchEvent(pointer('pointermove', 43 + dx, 43 + dy, { buttons }));
+        }
+        function release(dx: number, dy: number) {
+            releaseButton(MouseButton.Left, 43 + dx, 43 + dy);
+        }
+        function selectBoth() {
+            [a, b].forEach(gate => { press(gate, { ctrlKey: true }); release(0, 0); });
+            expect(controller['selected']).toEqual([a, b]);
+        }
+        function positions() {
+            return [a, b, other].map(({ position }) => [position.x, position.y]);
+        }
+        const START = [[0, 1], [10, 1], [20, 1]];
+
+        it('should move the component that was pressed with the pointer, in whole grid cells', () => {
+            press(a);
+            view.setActive.mockClear();
+
+            drag(9, -9); // less than half a cell
+            expect(positions()).toEqual(START);
+            expect(view.setActive).not.toHaveBeenCalled();
+
+            drag(45, -28);
+            expect(positions()).toEqual([[2, 0], [10, 1], [20, 1]]);
+            drag(48, -25); // the same cell
+            expect(view.setActive).toHaveBeenCalledExactlyOnceWith([a]);
+
+            release(48, -25);
+            drag(200, 200, 0);
+            expect(positions()).toEqual([[2, 0], [10, 1], [20, 1]]);
+        });
+
+        it.each([{}, { ctrlKey: true }])('should move everything selected when one of them is dragged with %o, and keep it selected', init => {
+            selectBoth();
+            press(b, init);
+            drag(-60, 40);
+            release(-60, 40);
+
+            expect(positions()).toEqual([[-3, 3], [7, 3], [20, 1]]);
+            expect(controller['selected']).toEqual([a, b]);
+            expect(view.showSelectionBox).not.toHaveBeenCalled();
+        });
+
+        it('should move only the pressed component when it was not selected, and all of them when it is added with Ctrl', () => {
+            selectBoth();
+            press(other, { ctrlKey: true });
+            drag(20, 0);
+            release(20, 0);
+            expect(positions()).toEqual([[1, 1], [11, 1], [21, 1]]);
+
+            press(null);
+            release(0, 0);
+            press(other);
+            drag(20, 0);
+            expect(positions()).toEqual([[1, 1], [11, 1], [22, 1]]);
+        });
+
+        it('should keep everything selected when it is released back where the drag started, which is not a click', () => {
+            selectBoth();
+            press(b);
+            drag(60, 0);
+            drag(0, 0);
+            release(0, 0);
+
+            expect(positions()).toEqual(START);
+            expect(controller['selected']).toEqual([a, b]);
+        });
+
+        it('should move nothing when the drag starts on an empty part, even when it adds to the selection', () => {
+            selectBoth();
+            press(null, { ctrlKey: true });
+            drag(60, 60);
+
+            expect(positions()).toEqual(START);
+            expect(view.showSelectionBox).toHaveBeenCalled();
+        });
+
+        it.each([
+            { name: 'Esc is pressed', cancel: () => { expect(pressEsc().defaultPrevented).toBe(true); } },
+            { name: 'the browser cancels the pointer', cancel: () => { window.dispatchEvent(pointer('pointercancel', 0, 0)); } },
+        ])('should put the components back, still selected, when $name', ({ cancel }) => {
+            selectBoth();
+            press(a);
+            drag(60, 60);
+
+            cancel();
+            drag(80, 80);
+            release(80, 80);
+
+            expect(positions()).toEqual(START);
+            expect(controller['selected']).toEqual([a, b]);
+            expect(view.setActive).toHaveBeenLastCalledWith([a, b]);
+        });
+
+        it('should stop when the left button is released while another one is held', () => {
+            press(a);
+            drag(20, 0);
+            drag(60, 0, 2);
+            drag(60, 0);
+
+            expect(a.position).toEqual({ x: 1, y: 1 });
+        });
+
+        it('should move nothing once Esc deselected it before the drag', () => {
+            press(a);
+            pressEsc();
+            drag(60, 60);
+
+            expect(positions()).toEqual(START);
+        });
+
+        it('should keep the components under the pointer when it is zoomed', () => {
+            press(a);
+            drag(20, 0);
+            view.offset = { x: -100, y: 0 }; // zooming moves the diagram under the pointer
+
+            view.element.dispatchEvent(new WheelEvent('wheel', { clientX: 63, clientY: 43, deltaY: -100, bubbles: true, cancelable: true }));
+
+            expect(a.position).toEqual({ x: 6, y: 1 });
+        });
+    });
+
     describe('drawing a selection box', () => {
         beforeEach(attach);
 
@@ -1580,6 +1771,10 @@ describe('DiagramController', () => {
                     changed(selectables.map(s => s.id));
                     controller.setSelectedSelectables(selectables);
                 });
+                controller.selectionCleared$.subscribe(() => {
+                    changed([]);
+                    controller.setSelectedSelectables([]);
+                });
             });
 
             function selected() {
@@ -1592,7 +1787,8 @@ describe('DiagramController', () => {
                 changed.mockClear();
             }
             /** Presses at the top left of the diagram. Dragging to 140, 340 and 540 covers one, two and three gates. */
-            function press(init: MouseEventInit = {}) {
+            function press(init: MouseEventInit = {}, on: Placeable | null = null) {
+                view.selectableAt.mockReturnValueOnce(on);
                 view.element.dispatchEvent(pointer('pointerdown', 0, 0, init));
             }
 
@@ -1664,7 +1860,6 @@ describe('DiagramController', () => {
                 press({ ctrlKey: true });
                 drag(340, 140);
                 drag(0, 0);
-                view.selectableAt.mockReturnValueOnce(a); // a ctrl+click would take it out
                 releaseButton(MouseButton.Left, 0, 0);
 
                 expect(selected()).toEqual([a]);

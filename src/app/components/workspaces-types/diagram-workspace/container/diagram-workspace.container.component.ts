@@ -82,7 +82,7 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
         this.zone.run(() => this.componentsStore.dispatch(componentActions.loadSelectableProperties({ properties })));
     }
 
-    /** Placed components were clicked: store which are selected now. The click arrives outside the Angular zone. */
+    /** The selection in the diagram changed: store which are selected now. A mouse press arrives outside the Angular zone. */
     protected onSelectionChanged(selection: SelectableSelection) {
         this.zone.run(() => this.componentsStore.dispatch(componentActions.selectSelectables(selection)));
     }

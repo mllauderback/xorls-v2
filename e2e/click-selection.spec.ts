@@ -8,7 +8,7 @@ import { WorkspaceTabs } from './support/workspace-tabs';
 
 const BLUE = { r: 0, g: 0, b: 255 };
 
-/** Clicking a placed component selects it: it moves to the active layer, and the panel shows its properties. */
+/** Pressing the mouse on a placed component selects it: it moves to the active layer, and the panel shows its properties. */
 test.describe('Click selection', () => {
     /** The gate is 120x80 around its middle. */
     const gate: Point = { x: -100, y: 0 };
@@ -51,6 +51,30 @@ test.describe('Click selection', () => {
             expect(Math.abs(active![side] - before.component![side]), side).toBeLessThanOrEqual(1); // its lines are bolder
         }
         await expect(diagram.palette.propertiesPanel).toContainText('AndGate Properties');
+    });
+
+    test('selects when the mouse goes down, before it is released', async ({ page }) => {
+        await diagram.moveFromCenterTo(gate);
+        await page.mouse.down();
+
+        expect(await drawn()).toMatchObject({ component: null });
+        await expect(diagram.palette.propertiesPanel).toContainText('AndGate Properties');
+        await page.mouse.up();
+        expect(await drawn()).toMatchObject({ component: null });
+    });
+
+    test('gives a number still being typed to the component it was typed for, not the one pressed next', async ({ page }) => {
+        const inputs = diagram.palette.property('Number of Inputs').locator('input');
+        await diagram.place({ x: 100, y: 0 });
+        await diagram.clickFromCenterAt(gate);
+        await inputs.press('ControlOrMeta+A');
+        await page.keyboard.type('7');
+
+        await diagram.clickFromCenterAt({ x: 100, y: 0 });
+        await expect(inputs).toHaveValue('2');
+
+        await diagram.clickFromCenterAt(gate);
+        await expect(inputs).toHaveValue('7');
     });
 
     const deselections = [
