@@ -13,9 +13,7 @@ test.describe('Box selection', () => {
     test.beforeEach(async ({ page }) => {
         diagram = new DiagramWorkspace(page);
         await diagram.load();
-        await diagram.place({ x: -100, y: 0 });
-        await diagram.pickPaletteComponent('Input', 'I/O');
-        await diagram.placePicked({ x: 100, y: 0 });
+        await diagram.placeGateAndInput();
     });
 
     /** Moves the mouse to a point relative to where the drag started. */
@@ -26,9 +24,8 @@ test.describe('Box selection', () => {
     }
     /** Which layers have something drawn on them: the regular ones, and the one selected components are on. */
     async function drawnOn() {
-        const [component, io, active] = await Promise.all(
-            (['component', 'io', 'activeComponent'] as const).map(async name => await diagram.layer(name).drawn() !== null));
-        return { component, io, active };
+        const { component, io, active } = await diagram.drawn();
+        return { component: component !== null, io: io !== null, active: active !== null };
     }
     const NONE_SELECTED = { component: true, io: true, active: false };
     const GATE_SELECTED = { component: false, io: true, active: true };

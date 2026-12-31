@@ -37,24 +37,6 @@ describe('SelectableIndex', () => {
         });
     });
 
-    describe('update', () => {
-        it('should find a selectable where it was moved to', () => {
-            const gate = gateAt(0, 0);
-            index.add(gate);
-            gate.position = { x: 100, y: 100 };
-
-            index.update(gate);
-
-            expect(index.allAt({ x: 102, y: 102 })).toEqual([gate]);
-        });
-
-        it('should not add a selectable that is not there', () => {
-            index.update(gateAt(0, 0));
-
-            expect(index.allAt({ x: 2, y: 2 })).toEqual([]);
-        });
-    });
-
     describe('allInside', () => {
         it('should find a selectable up to where its edges are on the edges of the area', () => {
             const gate = gateAt(-3, 2);

@@ -22,17 +22,6 @@ test.describe('Click selection', () => {
         await diagram.place(gate);
     });
 
-    async function placeInput() {
-        await diagram.pickPaletteComponent('Input', 'I/O');
-        await diagram.placePicked(input);
-    }
-    /** What is drawn on the regular layers, and on the one selected components are on. */
-    async function drawn() {
-        await settle(diagram.page);
-        const [component, io, active] = await Promise.all(
-            (['component', 'io', 'activeComponent'] as const).map(name => diagram.layer(name).drawn()));
-        return { component, io, active };
-    }
     async function ctrlClick(at: Point) {
         await diagram.page.keyboard.down('Control');
         await diagram.clickFromCenterAt(at);
@@ -40,11 +29,11 @@ test.describe('Click selection', () => {
     }
 
     test('draws the clicked component in blue where it was, and shows its properties', async () => {
-        const before = await drawn();
+        const before = await diagram.drawn();
 
         await diagram.clickFromCenterAt(gate);
 
-        const { component, active } = await drawn();
+        const { component, active } = await diagram.drawn();
         expect(component).toBeNull();
         expect(await diagram.layer('activeComponent').colors()).toMatchColor(BLUE);
         for (const side of ['left', 'top', 'right', 'bottom'] as const) {
@@ -57,10 +46,10 @@ test.describe('Click selection', () => {
         await diagram.moveFromCenterTo(gate);
         await page.mouse.down();
 
-        expect(await drawn()).toMatchObject({ component: null });
+        expect(await diagram.drawn()).toMatchObject({ component: null });
         await expect(diagram.palette.propertiesPanel).toContainText('AndGate Properties');
         await page.mouse.up();
-        expect(await drawn()).toMatchObject({ component: null });
+        expect(await diagram.drawn()).toMatchObject({ component: null });
     });
 
     test('gives a number still being typed to the component it was typed for, not the one pressed next', async ({ page }) => {
@@ -84,12 +73,12 @@ test.describe('Click selection', () => {
     ];
     for (const { name, deselect } of deselections) {
         test(`puts the component back as it was when ${name}`, async () => {
-            const before = await drawn();
+            const before = await diagram.drawn();
             await diagram.clickFromCenterAt(gate);
 
             await deselect();
 
-            const { component } = await drawn();
+            const { component } = await diagram.drawn();
             expect(component).toEqual(before.component);
             expect(await diagram.layer('activeComponent').colors()).not.toMatchColor(BLUE);
             await expect(diagram.palette.propertiesPanel).not.toContainText('AndGate Properties');
@@ -98,54 +87,54 @@ test.describe('Click selection', () => {
 
     test('selects one component with a click, and adds and takes out others with Ctrl', async () => {
         const panel = diagram.palette.propertiesPanel;
-        await placeInput();
-        const before = await drawn();
+        await diagram.place(input, 'Input', 'I/O');
+        const before = await diagram.drawn();
 
         await diagram.clickFromCenterAt(gate);
         await ctrlClick(input);
         await expect(panel).toContainText('2 components selected.');
-        expect(await drawn()).toMatchObject({ component: null, io: null });
+        expect(await diagram.drawn()).toMatchObject({ component: null, io: null });
 
         await ctrlClick(empty);
         await expect(panel).toContainText('2 components selected.');
 
         await ctrlClick(gate);
         await expect(panel).toContainText('Input Properties');
-        expect(await drawn()).toMatchObject({ component: before.component, io: null });
+        expect(await diagram.drawn()).toMatchObject({ component: before.component, io: null });
 
         await diagram.clickFromCenterAt(gate);
         await expect(panel).toContainText('AndGate Properties');
-        expect(await drawn()).toMatchObject({ component: null, io: before.io });
+        expect(await diagram.drawn()).toMatchObject({ component: null, io: before.io });
     });
 
     test('edits the selected component, which can then be clicked at its new size', async () => {
-        const { component: before } = await drawn();
+        const { component: before } = await diagram.drawn();
         await diagram.clickFromCenterAt(gate);
 
         await diagram.palette.setField('Number of Inputs', 7);
-        await expect.poll(async () => (await drawn()).active!.top).toBeLessThan(before!.top - 20);
+        await expect.poll(async () => (await diagram.drawn()).active!.top).toBeLessThan(before!.top - 20);
 
         await diagram.clickFromCenterAt(empty);
-        const { component: edited, active } = await drawn();
+        const { component: edited, active } = await diagram.drawn();
         expect(active).toBeNull();
         expect(edited!.top).toBeLessThan(before!.top - 20);
 
         const center = await diagram.center();
         await diagram.clickFromCenterAt({ x: gate.x, y: edited!.top + 5 - center.y }); // above where it reached before
-        expect(await drawn()).toMatchObject({ component: null });
+        expect(await diagram.drawn()).toMatchObject({ component: null });
         await expect(diagram.palette.property('Number of Inputs').locator('input')).toHaveValue('7');
     });
 
     test('selects the component on top where two overlap, and puts it back on top', async () => {
         const layer = diagram.layer('component');
-        const { component: gateOnly } = await drawn();
+        const { component: gateOnly } = await diagram.drawn();
         await diagram.place({ x: gate.x + 60, y: 0 }, 'OrGate');
         const both = await layer.fingerprint();
         const overlap = { x: gate.x + 30, y: 0 };
 
         await diagram.clickFromCenterAt(overlap);
         await expect(diagram.palette.propertiesPanel).toContainText('OrGate Properties');
-        expect((await drawn()).component).toEqual(gateOnly);
+        expect((await diagram.drawn()).component).toEqual(gateOnly);
 
         // the one below goes back below, so the other is still the one that is clicked
         await diagram.clickFromCenterAt({ x: gate.x - 40, y: 0 });
@@ -165,10 +154,10 @@ test.describe('Click selection', () => {
         const moved = (await diagram.layer('component').drawnCenter())!;
 
         await diagram.clickFromCenterAt(gate); // where it was
-        expect((await drawn()).active).toBeNull();
+        expect((await diagram.drawn()).active).toBeNull();
 
         await diagram.clickFromCenterAt({ x: moved.x - center.x, y: moved.y - center.y });
-        expect(await drawn()).toMatchObject({ component: null });
+        expect(await diagram.drawn()).toMatchObject({ component: null });
     });
 
     test.describe('with two workspaces', () => {
@@ -188,7 +177,7 @@ test.describe('Click selection', () => {
             await expect(panel).toContainText('Nothing is selected.');
 
             await tabs.activate('Tab 1');
-            const { component, active } = await drawn();
+            const { component, active } = await diagram.drawn();
             expect(component).not.toBeNull();
             expect(active).toBeNull();
         });
@@ -289,12 +278,6 @@ test.describe('Preview session', () => {
         await diagram.load();
     });
 
-    /** What is drawn on the regular component layer, and on the one selected components are on. */
-    async function drawn() {
-        await settle(diagram.page);
-        return { placed: await diagram.layer('component').drawn(), active: await diagram.layer('activeComponent').drawn() };
-    }
-
     const endings = [
         { name: 'Escape', end: () => diagram.page.keyboard.press('Escape') },
         { name: 'toggling the palette component off', end: () => diagram.palette.clickTile('OrGate') },
@@ -303,15 +286,15 @@ test.describe('Preview session', () => {
         test(`selects only the last placed component when it ends with ${name}`, async () => {
             await diagram.pickPaletteComponent('AndGate');
             await diagram.clickFromCenterAt({ x: -160, y: 0 });
-            const first = (await drawn()).placed;
+            const first = (await diagram.drawn()).component;
             await diagram.pickPaletteComponent('OrGate');
             await diagram.clickFromCenterAt({ x: 160, y: 0 });
 
             await end();
 
-            const { placed, active } = await drawn();
+            const { component, active } = await diagram.drawn();
             const center = await diagram.center();
-            expect(placed).toEqual(first);
+            expect(component).toEqual(first);
             expect(active!.left).toBeGreaterThan(center.x);
             await expect(diagram.palette.checkedCheckboxes).toHaveCount(0);
             await expect(diagram.palette.property('Number of Inputs')).toBeVisible();
@@ -320,12 +303,12 @@ test.describe('Preview session', () => {
 
     test('selects nothing when nothing was placed during it', async ({ page }) => {
         await diagram.place();
-        const before = await drawn();
+        const before = await diagram.drawn();
 
         await diagram.pickPaletteComponent('OrGate');
         await diagram.moveFromCenterTo({ x: 160, y: 0 });
         await page.keyboard.press('Escape');
 
-        expect(await drawn()).toEqual({ placed: before.placed, active: null });
+        expect(await diagram.drawn()).toEqual({ ...before, active: null });
     });
 });

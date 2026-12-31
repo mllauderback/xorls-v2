@@ -19,8 +19,8 @@ function keyOf(bucketX: number, bucketY: number): string {
  * selectable is listed in every bucket its bounding box touches, so only the buckets of the point or area have to be checked.
  * Buckets with nothing in them aren't stored: a point in one is known to be on nothing right away.
  *
- * The index can't tell when a bounding box changes. Call update after moving a selectable or changing a property that
- * its box depends on.
+ * The index can't tell when a bounding box changes. Remove a selectable before moving it or changing a property that its
+ * box depends on, and add it again after.
  */
 export class SelectableIndex {
     private buckets = new Map<string, Set<Selectable>>();
@@ -49,13 +49,6 @@ export class SelectableIndex {
         this.keysOf.delete(selectable);
     }
 
-    /** Puts a selectable in the buckets its bounding box touches now. Does nothing if it isn't there. */
-    update(selectable: Selectable): void {
-        if (!this.keysOf.has(selectable)) return;
-        this.remove(selectable);
-        this.add(selectable);
-    }
-
     /**
      * Every selectable at a point, in no particular order.
      * @param point The point, in diagram coordinates
@@ -82,8 +75,7 @@ export class SelectableIndex {
 
     /** The keys of every bucket the selectable's bounding box touches. */
     private keysCovering(selectable: Selectable): string[] {
-        const { left, top, width, height } = selectable.getBoundingBox();
-        return this.keysTouching({ left: selectable.position.x + left, top: selectable.position.y + top, width, height });
+        return this.keysTouching(selectable.getBoundingBox().placedAt(selectable.position));
     }
 
     private keysTouching(area: Box): string[] {

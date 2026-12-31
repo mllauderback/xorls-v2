@@ -1,10 +1,11 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Component, NgZone } from '@angular/core';
+import type { Mock } from 'vitest';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { DiagramController } from './diagram.controller';
-import { MouseButton } from '../../../../services/pointer/pointer.service';
+import { HeldButton, MouseButton } from '../../../../services/pointer/pointer.service';
 import type { DiagramView } from './diagram-view';
 import { RenderService } from '../../../../services/render/render.service';
 import type { WorkspaceSettingsState } from '../../../../store/settings/state';
@@ -91,7 +92,7 @@ describe('DiagramController', () => {
         view.element.dispatchEvent(pointer('pointerup', x, y, init));
     }
     /** The bit of MouseEvent.buttons that says a button is held, by its MouseEvent.button. */
-    const HELD = { [MouseButton.Left]: 1, [MouseButton.Middle]: 4, [MouseButton.Right]: 2 } as const;
+    const HELD = { [MouseButton.Left]: HeldButton.Left, [MouseButton.Middle]: HeldButton.Middle, [MouseButton.Right]: HeldButton.Right } as const;
     type Button = keyof typeof HELD;
     function pressButton(button: Button, x: number, y: number, target: EventTarget = view.element) {
         return target.dispatchEvent(pointer('pointerdown', x, y, { button, buttons: HELD[button] }));
@@ -125,6 +126,21 @@ describe('DiagramController', () => {
     /** Most tests start from a controller that is already controlling the view. */
     function attach() {
         controller.attach(view, 'workspace-1');
+    }
+
+    /**
+     * What the tests about selecting start from: three gates in a row, 6 cells wide, 4 high and 10 apart, and a stand-in
+     * for the store, which reports back what the controller says is selected.
+     *
+     * @returns The gates, and mocks that are called when the selection changed and when it was cleared
+     */
+    function setUpSelecting() {
+        const gates: Placeable[] = [0, 10, 20].map(x => new AndGate({ x, y: 1 }, 2));
+        const changed = vi.fn<(selection: SelectableSelection) => void>(({ selectables }) => controller.setSelectedSelectables(selectables));
+        const cleared = vi.fn<() => void>(() => controller.setSelectedSelectables([]));
+        controller.selectionChanged$.subscribe(changed);
+        controller.selectionCleared$.subscribe(cleared);
+        return { gates, changed, cleared };
     }
 
     describe('attach', () => {
@@ -560,7 +576,7 @@ describe('DiagramController', () => {
         it('should not pan the diagram', () => {
             press(200, 100);
 
-            view.element.dispatchEvent(pointer('pointermove', 260, 100, { movementX: 60, movementY: 0, buttons: 1 }));
+            view.element.dispatchEvent(pointer('pointermove', 260, 100, { movementX: 60, movementY: 0, buttons: HeldButton.Left }));
 
             expect(renderService.panActiveDiagram).not.toHaveBeenCalled();
             expect(view.setCursor).not.toHaveBeenCalled();
@@ -892,24 +908,13 @@ describe('DiagramController', () => {
     });
 
     describe('pressing to select', () => {
-        const changed = vi.fn<(selection: SelectableSelection) => void>();
-        const cleared = vi.fn<() => void>();
         let a: Placeable, b: Placeable;
+        let changed: Mock<(selection: SelectableSelection) => void>;
+        let cleared: Mock<() => void>;
 
         beforeEach(() => {
             attach();
-            changed.mockClear();
-            cleared.mockClear();
-            [a, b] = [0, 10].map(x => new AndGate({ x, y: 1 }, 2));
-            // the store reports back what is selected
-            controller.selectionChanged$.subscribe(selection => {
-                changed(selection);
-                controller.setSelectedSelectables(selection.selectables);
-            });
-            controller.selectionCleared$.subscribe(() => {
-                cleared();
-                controller.setSelectedSelectables([]);
-            });
+            ({ gates: [a, b], changed, cleared } = setUpSelecting());
         });
 
         function clickOn(clicked: Placeable | null, init: MouseEventInit = {}) {
@@ -1300,19 +1305,12 @@ describe('DiagramController', () => {
     });
 
     describe('pressing Delete', () => {
-        const cleared = vi.fn<() => void>();
         let a: Placeable, b: Placeable;
+        let cleared: Mock<() => void>;
 
         beforeEach(() => {
             attach();
-            cleared.mockClear();
-            [a, b] = [0, 10].map(x => new AndGate({ x, y: 1 }, 2));
-            // the store reports back what is selected
-            controller.selectionChanged$.subscribe(({ selectables }) => controller.setSelectedSelectables(selectables));
-            controller.selectionCleared$.subscribe(() => {
-                cleared();
-                controller.setSelectedSelectables([]);
-            });
+            ({ gates: [a, b], cleared } = setUpSelecting());
         });
 
         function selectBoth() {
@@ -1436,7 +1434,7 @@ describe('DiagramController', () => {
 
         it('should not pan when the workspace is dragged with the left button, which places and selects', () => {
             pressButton(MouseButton.Left, 10, 10);
-            fire(view.element, 'pointermove', 20, 10, { movementX: 10, movementY: 0, buttons: 1 });
+            fire(view.element, 'pointermove', 20, 10, { movementX: 10, movementY: 0, buttons: HeldButton.Left });
 
             expect(renderService.panActiveDiagram).not.toHaveBeenCalled();
             expect(view.setCursor).not.toHaveBeenCalled();
@@ -1446,7 +1444,7 @@ describe('DiagramController', () => {
             pressPan(view.element, 10, 10);
             releaseButton(MouseButton.Right, 10, 10, window);
             pressButton(MouseButton.Left, 10, 10);
-            fire(view.element, 'pointermove', 20, 10, { movementX: 10, buttons: 1 });
+            fire(view.element, 'pointermove', 20, 10, { movementX: 10, buttons: HeldButton.Left });
 
             expect(renderService.panActiveDiagram).not.toHaveBeenCalled();
         });
@@ -1539,9 +1537,7 @@ describe('DiagramController', () => {
 
         beforeEach(() => {
             attach();
-            [a, b, other] = [0, 10, 20].map(x => new AndGate({ x, y: 1 }, 2));
-            controller.selectionChanged$.subscribe(({ selectables }) => controller.setSelectedSelectables(selectables));
-            controller.selectionCleared$.subscribe(() => controller.setSelectedSelectables([]));
+            ({ gates: [a, b, other] } = setUpSelecting());
         });
 
         /** Presses on something, 3 pixels off a grid point. A cell is 20 pixels. */
@@ -1550,7 +1546,7 @@ describe('DiagramController', () => {
             view.element.dispatchEvent(pointer('pointerdown', 43, 43, init));
         }
         /** Drags to this far from the press, in pixels. */
-        function drag(dx: number, dy: number, buttons = 1) {
+        function drag(dx: number, dy: number, buttons: number = HeldButton.Left) {
             view.element.dispatchEvent(pointer('pointermove', 43 + dx, 43 + dy, { buttons }));
         }
         function release(dx: number, dy: number) {
@@ -1649,7 +1645,7 @@ describe('DiagramController', () => {
             { name: 'released', end: () => release(20, 0) },
             { name: 'canceled with Esc', end: () => { pressEsc(); } },
             { name: 'canceled by the browser', end: () => { window.dispatchEvent(pointer('pointercancel', 0, 0)); } },
-            { name: 'released while another button is held', end: () => drag(20, 0, 2) },
+            { name: 'released while another button is held', end: () => drag(20, 0, HeldButton.Right) },
         ])('should show the move cursor from the start of the drag until it is $name', ({ end }) => {
             press(a);
             drag(2, 0); // still a click
@@ -1675,7 +1671,7 @@ describe('DiagramController', () => {
         it('should stop when the left button is released while another one is held', () => {
             press(a);
             drag(20, 0);
-            drag(60, 0, 2);
+            drag(60, 0, HeldButton.Right);
             drag(60, 0);
 
             expect(a.position).toEqual({ x: 1, y: 1 });
@@ -1703,7 +1699,7 @@ describe('DiagramController', () => {
     describe('drawing a selection box', () => {
         beforeEach(attach);
 
-        function drag(x: number, y: number, buttons = 1, target: EventTarget = view.element) {
+        function drag(x: number, y: number, buttons: number = HeldButton.Left, target: EventTarget = view.element) {
             target.dispatchEvent(pointer('pointermove', x, y, { buttons }));
         }
         function shownBox() {
@@ -1722,7 +1718,7 @@ describe('DiagramController', () => {
 
         it('should keep drawing it when the drag leaves the workspace', () => {
             pressButton(MouseButton.Left, 100, 60);
-            drag(-20, 60, 1, document.body);
+            drag(-20, 60, HeldButton.Left, document.body);
 
             expect(shownBox().end).toEqual({ x: -1, y: 3 });
         });
@@ -1764,7 +1760,7 @@ describe('DiagramController', () => {
             { name: 'the button is released outside the workspace', end: () => releaseButton(MouseButton.Left, 200, 120, window) },
             { name: 'the browser cancels the pointer', end: () => window.dispatchEvent(pointer('pointercancel', 200, 120)) },
             { name: 'Esc is pressed', end: () => pressEsc() },
-            { name: 'the left button is released while the right one is held', end: () => drag(200, 120, 2) },
+            { name: 'the left button is released while the right one is held', end: () => drag(200, 120, HeldButton.Right) },
         ];
         it.each(endings)('should remove it when $name, and not draw it again until the next press', ({ end }) => {
             pressButton(MouseButton.Left, 100, 60);
@@ -1790,18 +1786,10 @@ describe('DiagramController', () => {
 
             beforeEach(() => {
                 changed.mockClear();
-                // the gates are 6 cells wide and 4 high
-                [a, b, c] = [0, 10, 20].map(x => new AndGate({ x, y: 1 }, 2));
+                ({ gates: [a, b, c] } = setUpSelecting());
                 view.selectablesInside.mockImplementation(area => [a, b, c].filter(gate => gate.isInside(area)));
-                // the store reports back what was selected
-                controller.selectionChanged$.subscribe(({ selectables }) => {
-                    changed(selectables.map(s => s.id));
-                    controller.setSelectedSelectables(selectables);
-                });
-                controller.selectionCleared$.subscribe(() => {
-                    changed([]);
-                    controller.setSelectedSelectables([]);
-                });
+                controller.selectionChanged$.subscribe(({ selectables }) => changed(selectables.map(s => s.id)));
+                controller.selectionCleared$.subscribe(() => changed([]));
             });
 
             function selected() {
@@ -2260,7 +2248,7 @@ describe('DiagramController', () => {
             moveTo(200, 100);
             click(200, 100);
             pressButton(MouseButton.Right, 10, 10);
-            view.element.dispatchEvent(pointer('pointermove', 20, 10, { movementX: 10, buttons: 2 }));
+            view.element.dispatchEvent(pointer('pointermove', 20, 10, { movementX: 10, buttons: HeldButton.Right }));
             pressEsc();
 
             expect(view.showPreview).not.toHaveBeenCalled();
