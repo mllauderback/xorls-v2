@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ORDERED_PROPERTY_FIELDS, PROPERTY_DEFINITIONS, validatePropertyValue } from '../Property';
-import { Node, type Component } from './Component';
+import { Node, NODE_SIZE, type Component } from './Component';
 import * as gates from './gates';
 import * as io from './io';
 
@@ -131,23 +131,29 @@ describe('Component', () => {
 });
 
 describe('Node', () => {
+    const nodeSize = 0.67;
+
+    it('should have a size of 0.67 cells', () => {
+        expect(NODE_SIZE).toEqual(nodeSize);
+    });
+
     it('should have a bounding box half a cell square, centered on its position', () => {
         const node = new Node({ x: 6, y: 9 });
         const box = node.getBoundingBox();
 
-        expect(box).toMatchObject({ width: 0.5, height: 0.5, top: -0.25, left: -0.25 });
+        expect(box).toMatchObject({ width: nodeSize, height: nodeSize, top: -nodeSize / 2, left: -nodeSize / 2 });
         expect(box.containsPoint({ x: 6, y: 9 }, node.position)).toBe(true);
-        expect(box.containsPoint({ x: 5.75, y: 8.75 }, node.position)).toBe(true);
-        expect(box.containsPoint({ x: 6.25, y: 9.25 }, node.position)).toBe(true);
-        expect(box.containsPoint({ x: 5.7, y: 9 }, node.position)).toBe(false);
-        expect(box.containsPoint({ x: 6, y: 9.3 }, node.position)).toBe(false);
+        expect(box.containsPoint({ x: 5.67, y: 8.67 }, node.position)).toBe(true);
+        expect(box.containsPoint({ x: 6.33, y: 9.33 }, node.position)).toBe(true);
+        expect(box.containsPoint({ x: 5 + nodeSize / 2 + 0.01, y: 9 - nodeSize / 2 - 0.01 }, node.position)).toBe(false);
+        expect(box.containsPoint({ x: 6, y: 9.4 }, node.position)).toBe(false);
     });
 
     it('should be selected inside its box and not outside it', () => {
         const node = new Node({ x: 6, y: 9 });
 
-        expect(node.isSelected({ x: 6.25, y: 8.75 })).toBe(true);
-        expect(node.isSelected({ x: 6.3, y: 9 })).toBe(false);
+        expect(node.isSelected({ x: 5.9, y: 8.7 })).toBe(true);
+        expect(node.isSelected({ x: 6.4, y: 9 })).toBe(false);
     });
 
     it('should carry 1 bit unless it is made with more', () => {

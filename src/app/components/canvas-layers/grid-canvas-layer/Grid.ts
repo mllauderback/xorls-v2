@@ -1,4 +1,5 @@
 import type { Drawable, DrawState } from "../../../models/Drawable";
+import type { Point } from "../../../models/Point";
 import { pixelsToDiagram, visibleDiagramRect } from "../../../services/render/view-transform";
 
 export type GridMode = 'lines' | 'dots';
@@ -11,6 +12,18 @@ export type GridMode = 'lines' | 'dots';
  * Anything meant in screen pixels, such as line widths, has to be converted with pixelsToDiagram.
  */
 export const GRID_SPACING = 1;
+
+/**
+ * Snaps a diagram position to the nearest grid point. The grid is anchored to the diagram origin, so its points are
+ * the multiples of GRID_SPACING in diagram coordinates, wherever the origin is on the canvas and whatever the scale.
+ */
+export function snapToGrid(position: Point): Point {
+    // `+ 0` turns -0 (rounding a small negative value) into 0
+    function snap(value: number) {
+        return Math.round(value / GRID_SPACING) * GRID_SPACING + 0;
+    }
+    return { x: snap(position.x), y: snap(position.y) };
+}
 
 export class Grid implements Drawable {
 

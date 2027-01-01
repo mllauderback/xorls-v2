@@ -1,4 +1,5 @@
 import type { Drawable } from '../../../../models/Drawable';
+import type { Node } from '../../../../models/components/Component';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import type { Box } from '../../../../models/orientation';
 import type { Point } from '../../../../models/Point';
@@ -44,6 +45,12 @@ export interface DiagramView {
     /** Stops showing a selection box that is shown. */
     hideSelectionBox(box: SelectionBox): void;
 
+    /** Draws a circle around a node, above the components, instead of around any other node. */
+    showNodeHighlight(node: Node): void;
+
+    /** Removes the circle around a node, if there is one. */
+    hideNodeHighlight(): void;
+
     /** Makes a component a regular part of the diagram, shown with the other components of its kind. */
     place(placed: Placeable): void;
 
@@ -58,12 +65,21 @@ export interface DiagramView {
     deleteActive(): void;
 
     /**
-     * The placed selectable at a point: the one shown on top, if there are several.
+     * The selectable at a point: the one shown on top, if there are several. A node is above every component, so at a
+     * node it is the node and not the component it belongs to.
      *
      * @param point The point, in diagram coordinates
      * @returns The selectable, or null if the point is on an empty part of the diagram
      */
     selectableAt(point: Point): Selectable | null;
+
+    /**
+     * The input or output node of a placed component whose bounding box a point is in, selected component or not.
+     *
+     * @param point The point, in diagram coordinates
+     * @returns The node, or null if there is none
+     */
+    nodeAt(point: Point): Node | null;
 
     /**
      * The placed selectables that are fully inside an area, selected or not.

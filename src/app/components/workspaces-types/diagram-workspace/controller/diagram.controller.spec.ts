@@ -56,10 +56,13 @@ class FakeView implements DiagramView {
     hidePreview = vi.fn((d: Drawable) => { this.previewed.delete(d); });
     showSelectionBox = vi.fn<(box: SelectionBox) => void>();
     hideSelectionBox = vi.fn<(box: SelectionBox) => void>();
+    showNodeHighlight = vi.fn<DiagramView['showNodeHighlight']>();
+    hideNodeHighlight = vi.fn<DiagramView['hideNodeHighlight']>();
     place = vi.fn<(placed: Placeable) => void>();
     setActive = vi.fn<(placed: readonly Placeable[]) => void>();
     deleteActive = vi.fn<() => void>();
     selectableAt = vi.fn<DiagramView['selectableAt']>(() => null);
+    nodeAt = vi.fn<DiagramView['nodeAt']>(() => null);
     selectablesInside = vi.fn<DiagramView['selectablesInside']>(() => []);
     setCursor = vi.fn<(cursor: string) => void>();
     focus = vi.fn<() => void>();

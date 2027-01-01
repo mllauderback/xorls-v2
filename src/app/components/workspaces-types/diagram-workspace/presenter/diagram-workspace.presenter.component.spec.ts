@@ -75,6 +75,7 @@ class FakeLayer {
     removeDrawable = vi.fn((d: Drawable) => { this.drawables = this.drawables.filter(x => x !== d); });
     redrawAll = vi.fn();
     getDrawableList = () => this.drawables;
+    nodeAt = () => null;
     getClientRect = () => this.clientRect;
 }
 

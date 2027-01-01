@@ -10,13 +10,14 @@ import { RenderService } from '../../../../services/render/render.service';
 import { DEFAULT_CLICK_TOLERANCE, HeldButton, MouseButton, PointerService } from '../../../../services/pointer/pointer.service';
 import { KeyboardService } from '../../../../services/keyboard/keyboard.service';
 import { isEditableTarget } from '../../../../services/service-helpers';
+import { Node } from '../../../../models/components/Component';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import { createPlaceable, isPlaceable } from '../../../../models/components/ComponentFactory';
 import type { PaletteComponent } from '../../../../models/components/PaletteComponent';
 import type { Point } from '../../../../models/Point';
 import { SelectionBox } from '../../../../models/SelectionBox';
 import type { DiagramView } from './diagram-view';
-import { GRID_SPACING } from '../../../canvas-layers/grid-canvas-layer/Grid';
+import { GRID_SPACING, snapToGrid } from '../../../canvas-layers/grid-canvas-layer/Grid';
 import { usableZoomSettings, zoomAfterScroll } from './zoom';
 
 /**
@@ -31,7 +32,8 @@ const PAN_BUTTONS: readonly number[] = [MouseButton.Middle, MouseButton.Right];
  * nothing is waiting, pressing the left button selects what is under the pointer, or with Ctrl or Cmd held adds it to the
  * selection or takes it out. Dragging a component moves everything selected, snapped to the grid, and dragging from an
  * empty part selects what is fully inside the box it draws. Delete deletes what is selected. A right or middle drag pans
- * the diagram, and Esc cancels.
+ * the diagram, and Esc cancels. The node under the mouse is highlighted while no button is held and nothing is waiting to
+ * be placed.
  * While a pan button is held on the workspace the preview stays where it is on the diagram, so a drag carries it along
  * with the diagram instead of moving it over the diagram.
  *
@@ -126,6 +128,8 @@ export class DiagramController {
     private selectionBox: SelectionBox | null = null;
     /** Whether the selection box adds to the selection, because Ctrl or Cmd was held when the button went down. */
     private boxAdds = false;
+    /** The node under the pointer, if any. It is the one the view highlights. */
+    private hoveredNode: Node | null = null;
 
     /**
      * Starts controlling a view. Everything the controller was told before this is applied.
@@ -147,9 +151,10 @@ export class DiagramController {
         pointer.drag$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ event }) => this.onMouseDrag(event));
         pointer.wheel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ event }) => this.onWheel(event));
         pointer.enter$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onPointerEnter());
+        pointer.leave$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.setHoveredNode(null));
         // releasing ends the grab wherever the pointer is, even if the drag left the workspace. So does the browser
         // taking the pointer away.
-        this.pointerService.up$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onMouseUp());
+        this.pointerService.up$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => this.onMouseUp(event));
         this.pointerService.cancel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onPointerCancel());
 
         // Every open workspace registers these, but only the one being shown handles them.
@@ -174,6 +179,7 @@ export class DiagramController {
         if (previous === current) return;
 
         this.discardGhost();
+        if (current) this.setHoveredNode(null);
         if (current && this.ensureGhost() && this.lastPointer) this.moveGhostTo(this.lastPointer);
         if (!current) this.selectLastPlaced();
     }
@@ -214,7 +220,10 @@ export class DiagramController {
         // the store only holds properties for a selected component when it is the only one
         const [selected] = this.selected;
         const selectedValues = this.selectedValuesFor(selected);
-        if (selectedValues && this.applyValues(selected, selectedValues)) this.view!.setActive(this.selected);
+        if (selectedValues && this.applyValues(selected, selectedValues)) {
+            this.setHoveredNode(null);
+            this.view!.setActive(this.selected);
+        }
     }
 
     /**
@@ -267,6 +276,7 @@ export class DiagramController {
         if (this.buttonHeld || this.selected.length === 0) return false;
         // before reporting it, so the deleted ones aren't put back on their own layers when the store deselects them
         this.selected = [];
+        this.setHoveredNode(null); // it may be a node of a deleted one
         this.view!.deleteActive();
         this.selectionCleared$.next();
         return true;
@@ -356,6 +366,7 @@ export class DiagramController {
      */
     private onMouseDown(event: MouseEvent) {
         this.buttonHeld = true;
+        this.setHoveredNode(null);
         this.panPressed = PAN_BUTTONS.includes(event.button);
         this.press = null;
         if (event.button !== MouseButton.Left || this.paletteComponent || !this.isActive()) return;
@@ -375,8 +386,25 @@ export class DiagramController {
     private onMouseMove(event: MouseEvent) {
         if (!this.isActive()) return;
         this.lastPointer = { x: event.clientX, y: event.clientY };
+        this.hover(event);
         if (this.panPressed) return;
         if (this.ensureGhost()) this.moveGhostTo(this.lastPointer);
+    }
+
+    /** Highlights the node under the pointer, if any. None is while a button is held or a component is being placed. */
+    private hover(event: MouseEvent) {
+        const point = event.buttons === 0 && !this.paletteComponent
+            ? this.view!.clientToDiagram({ x: event.clientX, y: event.clientY })
+            : null;
+        this.setHoveredNode(point && this.view!.nodeAt(point));
+    }
+
+    /** Moves the highlight to a node, or removes it. The view only has something to redraw when the node changes. */
+    private setHoveredNode(node: Node | null) {
+        if (node === this.hoveredNode) return;
+        this.hoveredNode = node;
+        if (node) this.view!.showNodeHighlight(node);
+        else this.view!.hideNodeHighlight();
     }
 
     /** A left click places the previewed component, or finishes selecting what was pressed: see selectAt. */
@@ -412,7 +440,10 @@ export class DiagramController {
      * workspace or another, when there is none. With toggle, it adds what is under the pointer to the ones selected in
      * this workspace, and changes nothing when there is none.
      *
-     * Pressing on one that is already selected changes nothing yet, so that everything selected can be dragged. If the
+     * A node is above its component, so pressing on one doesn't select the component: it is like pressing where there is
+     * none, except that dragging from a node does nothing.
+     *
+     * Pressing on a component that is already selected changes nothing yet, so that everything selected can be dragged. If the
      * press turns out to be a click, only that one stays selected, or with toggle it is taken out.
      * @param pointer Pointer position in client coordinates
      * @param toggle Whether Ctrl or Cmd was held
@@ -424,6 +455,8 @@ export class DiagramController {
         const point = this.view!.clientToDiagram(pointer);
         if (!point) return;
         const pressed = this.view!.selectableAt(point);
+        // a drag from a node will draw a wire, once there are wires: until then it does nothing
+        if (pressed instanceof Node) this.press = null;
         if (!isPlaceable(pressed)) {
             if (!toggle && this.selectedSelectables.length > 0) this.selectionCleared$.next();
             return;
@@ -505,7 +538,7 @@ export class DiagramController {
         const move = this.move;
         const at = move && this.view!.clientToDiagram(pointer);
         if (!at) return;
-        const by = this.snapToGrid({ x: at.x - move.start.x, y: at.y - move.start.y });
+        const by = snapToGrid({ x: at.x - move.start.x, y: at.y - move.start.y });
         if (by.x === move.by.x && by.y === move.by.y) return;
         move.by = by;
         for (const { placed, position } of move.from) placed.position = { x: position.x + by.x, y: position.y + by.y };
@@ -610,6 +643,7 @@ export class DiagramController {
         this.lastPointer = pointer;
         if (this.ghost) this.moveGhostTo(pointer);
         this.continueLeftDrag(pointer);
+        this.hover(event);
     }
 
     /** The browser took the pointer away: like a release, but a selection box or a move is canceled. */
@@ -620,11 +654,15 @@ export class DiagramController {
         this.endPan();
     }
 
-    /** Lets the ghost follow the mouse again, and ends a selection box, a move or a pan. */
-    private onMouseUp() {
+    /**
+     * Lets the ghost follow the mouse again, and ends a selection box, a move or a pan. A node that is under the pointer
+     * now is highlighted without waiting for the mouse to move, if it was released over the workspace.
+     */
+    private onMouseUp(event: MouseEvent) {
         this.endLeftDrag();
         this.buttonHeld = false;
         this.endPan();
+        if (this.isActive() && event.composedPath().includes(this.view!.element)) this.hover(event);
     }
 
     /**
@@ -640,7 +678,7 @@ export class DiagramController {
 
         const box = ghost.getBoundingBox();
         // the box can start above or left of the ghost's position, when the ghost draws there
-        const position = this.snapToGrid({
+        const position = snapToGrid({
             x: cursor.x - box.left - box.width / 2,
             y: cursor.y - box.top - box.height / 2
         });
@@ -648,17 +686,5 @@ export class DiagramController {
         if (view.isPreviewing(ghost) && position.x === ghost.position.x && position.y === ghost.position.y) return;
         ghost.position = position;
         view.showPreview(ghost);
-    }
-
-    /**
-     * Snaps a diagram position to the nearest grid point. The grid is anchored to the diagram origin, so its points are
-     * the multiples of GRID_SPACING in diagram coordinates, wherever the origin is on the canvas and whatever the scale.
-     */
-    private snapToGrid(position: Point): Point {
-        // `+ 0` turns -0 (rounding a small negative value) into 0
-        function snap(value: number) {
-            return Math.round(value / GRID_SPACING) * GRID_SPACING + 0;
-        }
-        return { x: snap(position.x), y: snap(position.y) };
     }
 }

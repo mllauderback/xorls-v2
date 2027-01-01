@@ -4,7 +4,10 @@ import type { Point } from "../Point";
 import { Orientation, Property, PropertyRecord, type PropertyField, type PropertyType } from "../Property";
 import { Selectable, BoundingBox } from "../Selectable";
 
-export class Node extends Selectable {
+/** The width and height of a node's bounding box, in cells. Nodes are on grid points, so two boxes never overlap unless the nodes are on the same one. */
+export const NODE_SIZE = 0.67;
+
+export class Node extends Selectable implements Drawable {
     public position: Point;
     public state: bigint;
 
@@ -31,8 +34,18 @@ export class Node extends Selectable {
     }
 
     getBoundingBox(): BoundingBox {
-        const NODE_SIZE = 0.5;
         return new BoundingBox(NODE_SIZE, NODE_SIZE, -NODE_SIZE / 2, -NODE_SIZE / 2);
+    }
+
+    /**
+     * Adds a circle to the path, as wide as the node's bounding box, which is where the node can be hovered. The move
+     * keeps it from being joined to what was added before it.
+     */
+    draw(ctx: OffscreenCanvasRenderingContext2D): void {
+        const { x, y } = this.position;
+        const radius = NODE_SIZE / 2;
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
     }
 
     protected readonly displayName = 'Node';
@@ -134,6 +147,14 @@ export abstract class Component extends Selectable implements Drawable, Ghostabl
         this.outputNodePositions().forEach((position, i) => {
             if (this.onodes[i]) this.onodes[i].position = position;
         });
+    }
+
+    /**
+     * The component's input or output node whose bounding box a point is in, or null if there is none.
+     * @param point The point, in diagram coordinates
+     */
+    nodeAt(point: Point): Node | null {
+        return [...this.inodes, ...this.onodes].find(node => node.isSelected(point)) ?? null;
     }
 
     /** Which way the component faces: the Orientation property, or east if it has none. */

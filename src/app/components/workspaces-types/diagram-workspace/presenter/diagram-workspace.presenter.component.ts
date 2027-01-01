@@ -13,6 +13,8 @@ import { RenderService } from '../../../../services/render/render.service';
 import { canvasToDiagram } from '../../../../services/render/view-transform';
 import { AbstractCanvasLayerComponent } from '../../../canvas-layers/abstract-canvas-layer.component';
 import type { SelectableCanvasLayerComponent } from '../../../canvas-layers/selectable-canvas-layer.component';
+import type { Node } from '../../../../models/components/Component';
+import { Component as DiagramComponent } from '../../../../models/components/Component';
 import type { Placeable } from '../../../../models/components/ComponentFactory';
 import { isIOComponent } from '../../../../models/components/ComponentFactory';
 import type { Drawable } from '../../../../models/Drawable';
@@ -21,6 +23,13 @@ import type { Point } from '../../../../models/Point';
 import type { Selectable } from '../../../../models/Selectable';
 import type { SelectionBox } from '../../../../models/SelectionBox';
 import type { DiagramView } from '../controller/diagram-view';
+
+/** A layer with selectables, and how to find the top one at a point and all that are fully inside an area. */
+interface SearchableLayer {
+    layer: AbstractCanvasLayerComponent;
+    at: (point: Point) => Selectable | null;
+    inside: (area: Box) => Selectable[];
+}
 
 /**
  * Shows a diagram on a stack of canvas layers and does nothing else. It doesn't listen to the mouse or the keyboard,
@@ -64,6 +73,8 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
 
     /** What setActive put on the active layers. A preview is on one too, but not in here. */
     private active: Placeable[] = [];
+    /** The node on the active wire layer, if one is highlighted. */
+    private highlightedNode: Node | null = null;
 
     get element(): HTMLElement {
         return this.host.nativeElement;
@@ -141,6 +152,26 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
         layer.redrawAll();
     }
 
+    /**
+     * The node goes on the active wire layer, where it is drawn as a circle, because pressing on a node is about a wire
+     * and not its component.
+     */
+    showNodeHighlight(node: Node): void {
+        this.hideNodeHighlight();
+        this.highlightedNode = node;
+        const layer = this.activeWireCanvasLayerComponent;
+        layer.add(node);
+        layer.redrawAll();
+    }
+
+    hideNodeHighlight(): void {
+        if (!this.highlightedNode) return;
+        const layer = this.activeWireCanvasLayerComponent;
+        layer.removeDrawable(this.highlightedNode);
+        layer.redrawAll();
+        this.highlightedNode = null;
+    }
+
     place(placed: Placeable): void {
         const layer = this.layersOf(placed).regular;
         layer.add(placed);
@@ -188,20 +219,52 @@ export class DiagramWorkspacePresenterComponent implements DiagramView, AfterVie
         };
     }
 
-    /** Looks on the highest layer first: the active layer is above the I/O layer, which is above the component layer. */
-    selectableAt(point: Point): Selectable | null {
-        return this.active.filter(placed => placed.isSelected(point)).at(-1)
-            ?? this.ioCanvasLayerComponent.selectableAt(point)
-            ?? this.componentCanvasLayerComponent.selectableAt(point);
+    /**
+     * How to find the selectables of each layer that has any, highest z-index first. A new kind of selectable with a
+     * layer of its own, like a wire, only has to be added here to be found by a press and by a selection box.
+     *
+     * Nodes count as being on the active wire layer, where their highlight is, whichever layer their component is on. A
+     * selection box leaves them out: they are selected as part of their component.
+     */
+    private searchableLayers(): SearchableLayer[] {
+        const layers: SearchableLayer[] = [
+            { layer: this.activeWireCanvasLayerComponent, at: point => this.nodeAt(point), inside: () => [] },
+            {
+                // the active ones have left the layers that can be searched
+                layer: this.activeComponentCanvasLayerComponent,
+                at: point => this.active.filter(placed => placed.isSelected(point)).at(-1) ?? null,
+                inside: area => this.active.filter(placed => placed.isInside(area)),
+            },
+            ...[this.ioCanvasLayerComponent, this.componentCanvasLayerComponent].map(layer => ({
+                layer,
+                at: (point: Point) => layer.selectableAt(point),
+                inside: (area: Box) => layer.selectablesInside(area),
+            })),
+        ];
+        return layers.sort((a, b) => (b.layer.zIndex ?? 0) - (a.layer.zIndex ?? 0));
     }
 
-    /** The active ones are looked at separately: they have left the layers that can be searched. */
+    /** Looks on the layer with the highest z-index first. */
+    selectableAt(point: Point): Selectable | null {
+        for (const { at } of this.searchableLayers()) {
+            const selectable = at(point);
+            if (selectable) return selectable;
+        }
+        return null;
+    }
+
+    /** Looks at the components on the highest layer first. */
+    nodeAt(point: Point): Node | null {
+        for (const placed of [...this.active].reverse()) {
+            const node = placed instanceof DiagramComponent ? placed.nodeAt(point) : null;
+            if (node) return node;
+        }
+        return this.ioCanvasLayerComponent.nodeAt(point) ?? this.componentCanvasLayerComponent.nodeAt(point);
+    }
+
+    /** Looks on every layer, and gives what is on the lowest one first. What is on top of something doesn't hide it. */
     selectablesInside(area: Box): Selectable[] {
-        return [
-            ...this.componentCanvasLayerComponent.selectablesInside(area),
-            ...this.ioCanvasLayerComponent.selectablesInside(area),
-            ...this.active.filter(placed => placed.isInside(area)),
-        ];
+        return this.searchableLayers().reverse().flatMap(({ inside }) => inside(area));
     }
 
     setCursor(cursor: string): void {
