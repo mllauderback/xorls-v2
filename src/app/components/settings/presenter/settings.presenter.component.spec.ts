@@ -5,6 +5,7 @@ import { describe, beforeEach, it, expect } from 'vitest';
 import { SettingsPresenterComponent } from './settings.presenter.component';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { DEFAULT_ZOOM_SETTINGS } from '../../../store/settings/feature';
+import type { GridMode } from '../../canvas-layers/grid-canvas-layer/Grid';
 
 describe('SettingsComponent', () => {
     let component: SettingsPresenterComponent;
@@ -93,6 +94,53 @@ describe('SettingsComponent', () => {
 
             expect(Math.max(...emitted)).toBe(100);
             expect(Math.min(...emitted)).toBe(5);
+        });
+    });
+
+    describe('display mode', () => {
+        function option(mode: GridMode): HTMLElement {
+            const options = [...fixture.nativeElement.querySelectorAll('#gridMode p-togglebutton')] as HTMLElement[];
+            return options.find(({ textContent }) => textContent?.trim() === mode)!;
+        }
+
+        /** Which option is shown as selected. */
+        function pressed() {
+            return { lines: option('lines').getAttribute('aria-pressed'), dots: option('dots').getAttribute('aria-pressed') };
+        }
+
+        async function shown() {
+            await fixture.whenStable();
+            fixture.detectChanges();
+        }
+
+        async function click(mode: GridMode) {
+            option(mode).click();
+            fixture.detectChanges();
+            await shown();
+        }
+
+        it('should emit the other mode when it is clicked', async () => {
+            await shown();
+            const emitted: GridMode[] = [];
+            component.gridMode.subscribe(mode => emitted.push(mode));
+
+            await click('lines');
+
+            expect(emitted).toEqual(['lines']);
+            expect(pressed()).toEqual({ lines: 'true', dots: 'false' });
+        });
+
+        it.each(['lines', 'dots'] as const)('should keep %s selected when it is clicked again', async mode => {
+            await shown();
+            await click(mode);
+            const emitted: GridMode[] = [];
+            component.gridMode.subscribe(value => emitted.push(value));
+
+            await click(mode);
+            await click(mode);
+
+            expect(emitted).toEqual([]);
+            expect(pressed()).toEqual({ lines: String(mode === 'lines'), dots: String(mode === 'dots') });
         });
     });
 

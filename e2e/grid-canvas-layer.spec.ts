@@ -1,6 +1,7 @@
 import type { CanvasLayer, Region, Run } from './support/canvas-layer';
 import { runs } from './support/canvas-layer';
 import { DEFAULT_GRID_SPACING, DiagramWorkspace } from './support/diagram-workspace';
+import { settle } from './support/draw-helpers';
 import { expect } from './support/draw-matchers';
 import { SettingsPanel } from './support/settings-panel';
 import { test } from './support/test';
@@ -188,6 +189,26 @@ test.describe('Grid canvas layer', () => {
 
             await expect.poll(() => grid.fingerprint()).toBe(before);
         });
+
+        for (const mode of ['dots', 'lines'] as const) {
+            test(`keeps ${mode} selected and drawn when it is clicked again`, async ({ page }) => {
+                const warnings: string[] = [];
+                await setMode(mode);
+                const before = await grid.fingerprint();
+                page.on('console', message => {
+                    if (message.type() === 'warning') warnings.push(message.text());
+                });
+
+                for (let click = 0; click < 2; click++) {
+                    await settings.gridModeOption(mode).click();
+                    await settle(page);
+                    await expect(settings.gridModeOption(mode)).toHaveAttribute('aria-pressed', 'true');
+                }
+
+                expect(await grid.fingerprint()).toBe(before);
+                expect(warnings).toEqual([]);
+            });
+        }
     });
 
     test.describe('cell size', () => {

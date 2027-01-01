@@ -89,12 +89,17 @@ export class SettingsPanel {
         return sliderValue(this.gridSpacingSlider);
     }
 
+    /** The button of one of the grid's display modes. */
+    gridModeOption(mode: 'lines' | 'dots'): Locator {
+        return this.page.locator('#gridMode p-togglebutton').filter({ hasText: new RegExp(`^\\s*${mode}\\s*$`) });
+    }
+
     /**
      * Sets the grid's display mode in the settings and checks that the settings show it selected. The settings have
      * to be open.
      */
     async setGridMode(mode: 'lines' | 'dots'): Promise<void> {
-        const option = this.page.locator('#gridMode p-togglebutton').filter({ hasText: new RegExp(`^\\s*${mode}\\s*$`) });
+        const option = this.gridModeOption(mode);
         // nothing to click when it is already the selected one
         if ((await option.getAttribute('aria-pressed')) !== 'true') await option.click();
         await expect(option).toHaveAttribute('aria-pressed', 'true');
