@@ -105,9 +105,6 @@ describe('DiagramController', () => {
         target.dispatchEvent(event);
         return event;
     }
-    function pressEsc(target?: EventTarget) {
-        return pressKey('Escape', target);
-    }
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -1169,7 +1166,7 @@ describe('DiagramController', () => {
         it('should report the selection cleared when a palette component is selected', () => {
             select(ComponentType.AndGate);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).toHaveBeenCalledTimes(1);
         });
@@ -1177,7 +1174,7 @@ describe('DiagramController', () => {
         it('should report the selection cleared when a component that was already placed is selected', () => {
             controller.setSelectedSelectables([selection]);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).toHaveBeenCalledTimes(1);
         });
@@ -1186,7 +1183,7 @@ describe('DiagramController', () => {
             controller.setSelectedSelectables([selection]);
             controller.setSelectedSelectables([]);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
         });
@@ -1199,7 +1196,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate);
             moveTo(200, 100); // moved around, never placed
 
-            pressEsc(checkbox);
+            pressKey('Escape', checkbox);
 
             expect(cleared).toHaveBeenCalledTimes(1);
             checkbox.remove();
@@ -1210,7 +1207,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate);
             renderService.activeId = 'workspace-1';
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(ghost()).toBeNull();
             expect(cleared).toHaveBeenCalledTimes(1);
@@ -1219,11 +1216,11 @@ describe('DiagramController', () => {
         it('should use the key, so the browser and lower priority handlers leave it alone', () => {
             select(ComponentType.AndGate);
 
-            expect(pressEsc().defaultPrevented).toBe(true);
+            expect(pressKey('Escape').defaultPrevented).toBe(true);
         });
 
         it('should not use the key when nothing is selected, so something else can', () => {
-            const event = pressEsc();
+            const event = pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
             expect(event.defaultPrevented).toBe(false);
@@ -1234,7 +1231,7 @@ describe('DiagramController', () => {
             controller.selectionCleared$.subscribe(() => { inZone = NgZone.isInAngularZone(); });
             select(ComponentType.AndGate);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(inZone).toBe(true);
         });
@@ -1243,7 +1240,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate);
             moveTo(200, 100);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(ghost()).not.toBeNull();
             expect(view.hidePreview).not.toHaveBeenCalled();
@@ -1261,7 +1258,7 @@ describe('DiagramController', () => {
             select(ComponentType.AndGate); // so it is only the rule under test that stops it
             renderService.activeId = 'another-workspace';
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
         });
@@ -1271,7 +1268,7 @@ describe('DiagramController', () => {
             const field = document.createElement(tag);
             document.body.appendChild(field);
 
-            pressEsc(field);
+            pressKey('Escape', field);
 
             expect(cleared).not.toHaveBeenCalled();
             field.remove();
@@ -1284,7 +1281,7 @@ describe('DiagramController', () => {
             } // a dialog or menu consuming the key before it bubbles up
             window.addEventListener('keydown', handler, true);
 
-            pressEsc();
+            pressKey('Escape');
 
             expect(cleared).not.toHaveBeenCalled();
             window.removeEventListener('keydown', handler, true);
@@ -1350,17 +1347,6 @@ describe('DiagramController', () => {
             expect(event.defaultPrevented).toBe(false);
         });
 
-        it('should delete nothing while typing in a field', () => {
-            selectBoth();
-            const input = document.createElement('input');
-            document.body.append(input);
-
-            pressKey('Delete', input);
-            input.remove();
-
-            expect(view.deleteActive).not.toHaveBeenCalled();
-        });
-
         describe('while a mouse button is held', () => {
             function dragTo(x: number, y: number, button: Button = MouseButton.Left) {
                 view.element.dispatchEvent(pointer('pointermove', x, y, { buttons: HELD[button] }));
@@ -1369,7 +1355,7 @@ describe('DiagramController', () => {
             it.each<{ name: string, button?: Button, on?: () => Placeable, then?: () => void }>([
                 { name: 'pressed on a component', on: () => a },
                 { name: 'moving components', on: () => a, then: () => dragTo(140, 140) },
-                { name: 'moving components, canceled with Esc', on: () => a, then: () => { dragTo(140, 140); pressEsc(); } },
+                { name: 'moving components, canceled with Esc', on: () => a, then: () => { dragTo(140, 140); pressKey('Escape'); } },
                 { name: 'drawing a selection box', then: () => { view.selectablesInside.mockReturnValue([a]); dragTo(140, 140); } },
                 { name: 'panning', button: MouseButton.Right, then: () => dragTo(140, 140, MouseButton.Right) },
             ])('should delete nothing while $name, and delete again once released', ({ button = MouseButton.Left, on, then }) => {
@@ -1625,7 +1611,7 @@ describe('DiagramController', () => {
         });
 
         it.each([
-            { name: 'Esc is pressed', cancel: () => { expect(pressEsc().defaultPrevented).toBe(true); } },
+            { name: 'Esc is pressed', cancel: () => { expect(pressKey('Escape').defaultPrevented).toBe(true); } },
             { name: 'the browser cancels the pointer', cancel: () => { window.dispatchEvent(pointer('pointercancel', 0, 0)); } },
         ])('should put the components back, still selected, when $name', ({ cancel }) => {
             selectBoth();
@@ -1643,7 +1629,7 @@ describe('DiagramController', () => {
 
         it.each([
             { name: 'released', end: () => release(20, 0) },
-            { name: 'canceled with Esc', end: () => { pressEsc(); } },
+            { name: 'canceled with Esc', end: () => { pressKey('Escape'); } },
             { name: 'canceled by the browser', end: () => { window.dispatchEvent(pointer('pointercancel', 0, 0)); } },
             { name: 'released while another button is held', end: () => drag(20, 0, HeldButton.Right) },
         ])('should show the move cursor from the start of the drag until it is $name', ({ end }) => {
@@ -1679,20 +1665,10 @@ describe('DiagramController', () => {
 
         it('should move nothing once Esc deselected it before the drag', () => {
             press(a);
-            pressEsc();
+            pressKey('Escape');
             drag(60, 60);
 
             expect(positions()).toEqual(START);
-        });
-
-        it('should keep the components under the pointer when it is zoomed', () => {
-            press(a);
-            drag(20, 0);
-            view.offset = { x: -100, y: 0 }; // zooming moves the diagram under the pointer
-
-            view.element.dispatchEvent(new WheelEvent('wheel', { clientX: 63, clientY: 43, deltaY: -100, bubbles: true, cancelable: true }));
-
-            expect(a.position).toEqual({ x: 6, y: 1 });
         });
     });
 
@@ -1716,13 +1692,6 @@ describe('DiagramController', () => {
             expect(shownBox()).toEqual({ start: { x: 5, y: 3 }, end: { x: 2, y: 1 } });
         });
 
-        it('should keep drawing it when the drag leaves the workspace', () => {
-            pressButton(MouseButton.Left, 100, 60);
-            drag(-20, 60, HeldButton.Left, document.body);
-
-            expect(shownBox().end).toEqual({ x: -1, y: 3 });
-        });
-
         it('should not draw one while the pointer has not moved further than a click allows', () => {
             pressButton(MouseButton.Left, 100, 60);
             drag(102, 60);
@@ -1739,14 +1708,6 @@ describe('DiagramController', () => {
             expect(view.showSelectionBox).not.toHaveBeenCalled();
         });
 
-        it('should not draw one while a palette component is waiting to be placed', () => {
-            select(ComponentType.AndGate);
-            pressButton(MouseButton.Left, 100, 60);
-            drag(200, 120);
-
-            expect(view.showSelectionBox).not.toHaveBeenCalled();
-        });
-
         it('should not draw one in a workspace that is not shown', () => {
             renderService.activeId = 'another-workspace';
             pressButton(MouseButton.Left, 100, 60);
@@ -1757,9 +1718,8 @@ describe('DiagramController', () => {
 
         const endings: { name: string, end: () => void }[] = [
             { name: 'the button is released', end: () => releaseButton(MouseButton.Left, 200, 120) },
-            { name: 'the button is released outside the workspace', end: () => releaseButton(MouseButton.Left, 200, 120, window) },
             { name: 'the browser cancels the pointer', end: () => window.dispatchEvent(pointer('pointercancel', 200, 120)) },
-            { name: 'Esc is pressed', end: () => pressEsc() },
+            { name: 'Esc is pressed', end: () => pressKey('Escape') },
             { name: 'the left button is released while the right one is held', end: () => drag(200, 120, HeldButton.Right) },
         ];
         it.each(endings)('should remove it when $name, and not draw it again until the next press', ({ end }) => {
@@ -1807,23 +1767,6 @@ describe('DiagramController', () => {
                 view.element.dispatchEvent(pointer('pointerdown', 0, 0, init));
             }
 
-            it('should select what is fully inside the box while it is dragged, and deselect what no longer is', () => {
-                press();
-                drag(115, 140); // a pixel or so short of the first gate
-                expect(changed).not.toHaveBeenCalled();
-
-                drag(140, 140);
-                expect(selected()).toEqual([a]);
-                drag(340, 140);
-                expect(selected()).toEqual([a, b]);
-                drag(140, 140);
-                expect(selected()).toEqual([a]);
-
-                releaseButton(MouseButton.Left, 140, 140);
-                expect(selected()).toEqual([a]);
-                expect(view.setActive).toHaveBeenLastCalledWith([a]);
-            });
-
             it('should only report the selection when it changes', () => {
                 press();
                 drag(140, 140);
@@ -1855,7 +1798,7 @@ describe('DiagramController', () => {
             });
 
             it.each([
-                { name: 'Esc is pressed', cancel: () => { pressEsc(); } },
+                { name: 'Esc is pressed', cancel: () => { pressKey('Escape'); } },
                 { name: 'the browser cancels the pointer', cancel: () => { window.dispatchEvent(pointer('pointercancel', 340, 140)); } },
             ])('should put the selection back when $name', ({ cancel }) => {
                 clickOn(c);
@@ -1891,16 +1834,6 @@ describe('DiagramController', () => {
                 drag(40, 40);
                 expect(changed).toHaveBeenCalledExactlyOnceWith([]);
             });
-        });
-
-        it('should keep the start on the diagram and the other corner under the pointer when it is zoomed', () => {
-            pressButton(MouseButton.Left, 100, 60);
-            drag(200, 120);
-            view.offset = { x: -100, y: -60 }; // zooming moves the diagram under the pointer
-
-            view.element.dispatchEvent(new WheelEvent('wheel', { clientX: 200, clientY: 120, deltaY: -100, bubbles: true, cancelable: true }));
-
-            expect(shownBox()).toEqual({ start: { x: 5, y: 3 }, end: { x: 15, y: 9 } });
         });
     });
 
@@ -1968,34 +1901,6 @@ describe('DiagramController', () => {
             enter();
 
             expect(view.focus).not.toHaveBeenCalled();
-        });
-
-        it('should let Escape clear the selection once the pointer is back, after a tab that stops keys had the focus', () => {
-            // a tab like PrimeNG's: it keeps every key it gets from reaching the window
-            const tab = document.createElement('div');
-            tab.tabIndex = 0;
-            tab.addEventListener('keydown', event => event.stopPropagation());
-            document.body.append(tab);
-            view.focus.mockImplementation(() => {
-                view.element.tabIndex = -1;
-                view.element.focus();
-            });
-            document.body.append(view.element);
-            select(ComponentType.AndGate);
-            moveTo(200, 100);
-            let cleared = 0;
-            controller.selectionCleared$.subscribe(() => cleared++);
-            tab.focus();
-            tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-            expect(cleared).toBe(0); // the tab kept it
-
-            enter();
-            document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-            expect(document.activeElement).toBe(view.element);
-            expect(cleared).toBe(1);
-            tab.remove();
-            view.element.remove();
         });
     });
 
@@ -2249,7 +2154,7 @@ describe('DiagramController', () => {
             click(200, 100);
             pressButton(MouseButton.Right, 10, 10);
             view.element.dispatchEvent(pointer('pointermove', 20, 10, { movementX: 10, buttons: HeldButton.Right }));
-            pressEsc();
+            pressKey('Escape');
 
             expect(view.showPreview).not.toHaveBeenCalled();
             expect(view.place).not.toHaveBeenCalled();

@@ -22,13 +22,13 @@ describe('SelectableCanvasLayerComponent', () => {
         expect(layer.getDrawableList().map(drawable => gates.indexOf(drawable as AndGate))).toEqual(gates.map((_, i) => i));
     }
 
-    it('should find the one drawn on top at a point, or null when there is none', () => {
+    it('should find the drawable drawn on top at a point, or null when there is none', () => {
         expect(layer.selectableAt(onAll)).toBe(top);
         expect(layer.selectableAt({ x: 0.5, y: 2 })).toBe(bottom);
         expect(layer.selectableAt({ x: 20, y: 2 })).toBeNull();
     });
 
-    it('should put one that was taken off back in its place in the drawing order', () => {
+    it('should put the drawable that was taken off back in its place in the drawing order', () => {
         layer.removeDrawable(bottom);
         layer.removeDrawable(middle);
         expectDrawn(top);
@@ -40,7 +40,7 @@ describe('SelectableCanvasLayerComponent', () => {
         expect(layer.selectableAt(onAll)).toBe(top);
     });
 
-    it('should put one that was on top back on top, but under what was added since', () => {
+    it('should put the drawable that was on top back on top, but under what was added since', () => {
         const added = new AndGate({ x: 3, y: 0 }, 2);
         layer.removeDrawable(top);
         layer.add(added);
@@ -49,7 +49,7 @@ describe('SelectableCanvasLayerComponent', () => {
         expectDrawn(bottom, middle, top, added);
     });
 
-    it('should give the ones inside an area in the order they are drawn', () => {
+    it('should give the drawables inside an area in the order they are drawn', () => {
         layer.removeDrawable(bottom);
         layer.add(bottom); // the last one indexed, but still drawn first
 
@@ -61,7 +61,7 @@ describe('SelectableCanvasLayerComponent', () => {
     it.each([
         { name: 'removeDrawable', remove: () => layer.removeDrawable(top) },
         { name: 'removeByIndex', remove: () => layer.removeByIndex(2) },
-    ])('should not find one that was taken off with $name', ({ remove }) => {
+    ])('should not find the drawable that was taken off with $name', ({ remove }) => {
         remove();
 
         expect(layer.selectableAt(onAll)).toBe(middle);

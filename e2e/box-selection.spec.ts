@@ -72,4 +72,53 @@ test.describe('Box selection', () => {
 
         expect(await drawnOn()).toEqual(GATE_SELECTED);
     });
+
+    test('keeps the start of the box on the diagram and its other corner under the pointer when zooming', async ({ page }) => {
+        const by: Point = { x: 130, y: 100 }; // only part of the gate
+        await diagram.drag(from, by, { release: false });
+        const layer = diagram.layer('mouseActive');
+        const gateBefore = (await diagram.drawn()).component!;
+        const boxBefore = (await layer.drawn())!;
+
+        await page.mouse.wheel(0, -300);
+        await expect.poll(async () => (await layer.drawn())!.count).toBeGreaterThan(boxBefore.count);
+        const gate = (await diagram.drawn()).component!;
+        const box = (await layer.drawn())!;
+
+        const growth = (gate.right - gate.left + 1) / (gateBefore.right - gateBefore.left + 1);
+        expect(growth).toBeGreaterThan(1.4);
+        const start = await diagram.atCenter(from);
+        const pointer = { x: start.x + by.x, y: start.y + by.y };
+        expect(Math.abs(box.right - pointer.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.bottom - pointer.y)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.left - (pointer.x - by.x * growth))).toBeLessThanOrEqual(2);
+        expect(Math.abs(box.top - (pointer.y - by.y * growth))).toBeLessThanOrEqual(2);
+        await page.mouse.up();
+    });
+
+    test('keeps selecting while the mouse is over the sidebar, and ends the box when it is released there', async ({ page }) => {
+        const layer = diagram.layer('mouseActive');
+        const start = await diagram.atCenter({ x: 0, y: -80 });
+        const sidebar = (await diagram.palette.sidebar.panel('components').boundingBox())!;
+        const over = { x: sidebar.x + sidebar.width / 2, y: start.y + 160 };
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(start.x - 20, start.y + 20, { steps: 3 });
+        await page.mouse.move(over.x, start.y + 20, { steps: 10 });
+        await settle(page);
+        expect(await drawnOn()).toEqual(NONE_SELECTED); // too low a box for the gate
+
+        await page.mouse.move(over.x, over.y, { steps: 5 }); // all of it over the sidebar
+        await settle(page);
+        expect(await drawnOn()).toEqual(GATE_SELECTED);
+        expect((await layer.drawn())!.bottom).toBe(over.y);
+
+        await page.mouse.up();
+        await settle(page);
+        expect(await layer.drawn()).toBeNull();
+
+        await diagram.moveFromCenterTo({ x: 200, y: 100 });
+        expect(await layer.drawn()).toBeNull();
+        expect(await drawnOn()).toEqual(GATE_SELECTED);
+    });
 });

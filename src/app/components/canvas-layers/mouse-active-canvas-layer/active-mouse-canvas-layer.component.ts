@@ -40,8 +40,6 @@ export class ActiveMouseCanvasLayerComponent extends AbstractCanvasLayerComponen
         const updateDrawables = this.getUpdateDrawablesList();
         const redraw = updateDrawables.length > 0 || this.forceClearAll;
         if (this.forceClearAll) this.clearOffscreenCanvas();
-        // After a clear, the cached image must be replaced even if nothing is left to draw. Otherwise the next repaint,
-        // such as a pan, would bring back what was removed.
         if (redraw) {
             ctx.beginPath();
             updateDrawables.forEach(d => d.draw(ctx, drawState));

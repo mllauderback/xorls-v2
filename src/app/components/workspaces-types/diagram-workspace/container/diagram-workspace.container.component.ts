@@ -50,9 +50,6 @@ export class DiagramWorkspaceContainerComponent extends AbstractWorkspaceCompone
             filter((workspace): workspace is WorkspaceState => workspace !== null && workspace !== undefined)
         );
 
-        // The controller handles the interactions. The container tells it what the store holds and acts on what it reports.
-        // The selection goes first: Esc clears it together with the palette component, and the controller selects the last
-        // placed component when the palette component goes. The other way around, that one would be deselected again.
         this.componentsStore.select(selectSelectedSelectables).pipe(takeUntilDestroyed())
             .subscribe(selectables => this.controller.setSelectedSelectables(selectables));
         this.componentsStore.select(selectSelectedPaletteComponent).pipe(takeUntilDestroyed())

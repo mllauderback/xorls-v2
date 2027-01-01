@@ -1,6 +1,7 @@
 import type { Drawn } from './support/canvas-layer';
 import { DEFAULT_GRID_SPACING, DiagramWorkspace } from './support/diagram-workspace';
 import type { Point } from './support/draw-helpers';
+import { settle } from './support/draw-helpers';
 import { expect } from './support/draw-matchers';
 import { test } from './support/test';
 
@@ -64,5 +65,27 @@ test.describe('Moving the selection', () => {
         const after = await diagram.drawn();
         expect(after.component).toMatchObject(moved(before.component, snapped));
         expect(after.io).toMatchObject(moved(before.io, snapped));
+    });
+
+    test('keeps the component under the pointer when zooming during the drag, and moves it by the bigger cells after', async ({ page }) => {
+        await diagram.drag(gate, snapped, { release: false });
+        const before = (await diagram.drawn()).active!;
+        const pointer = await diagram.atCenter({ x: gate.x + snapped.x, y: gate.y + snapped.y });
+
+        await page.mouse.wheel(0, -300);
+        await expect.poll(async () => (await diagram.drawn()).active!.count).toBeGreaterThan(before.count);
+        const zoomed = (await diagram.drawn()).active!;
+        const growth = (zoomed.right - zoomed.left + 1) / (before.right - before.left + 1);
+        expect(growth).toBeGreaterThan(1.4);
+        expect(Math.abs(zoomed.left - (pointer.x - (pointer.x - before.left) * growth))).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(zoomed.top - (pointer.y - (pointer.y - before.top) * growth))).toBeLessThanOrEqual(1.5);
+
+        const twoCells = 2 * DEFAULT_GRID_SPACING * growth;
+        await page.mouse.move(pointer.x + twoCells, pointer.y, { steps: 5 });
+        await settle(page);
+        const after = (await diagram.drawn()).active!;
+        expect(Math.abs(after.left - zoomed.left - twoCells)).toBeLessThanOrEqual(2);
+        expect(Math.abs(after.top - zoomed.top)).toBeLessThanOrEqual(1);
+        await page.mouse.up();
     });
 });
