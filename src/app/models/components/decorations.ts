@@ -15,10 +15,12 @@ const TEXT_MARGIN = 4 / FONT_PIXELS_PER_CELL;
  * on the text at any Font Size and zoom.
  */
 const MEASURED_FONT_SIZE = 100;
+/** What is written in the diagram while the Label is empty, so there is always something to see and select. */
+const PLACEHOLDER = 'Text';
 
 /**
- * Text written in the diagram: its Label, in its Font Size. The Font Size is in pixels at the default grid spacing and no
- * zoom, and the text scales with the diagram like everything else in it.
+ * Text written in the diagram: its Label, or a placeholder while that is empty, in its Font Size. The Font Size is in
+ * pixels at the default grid spacing and no zoom, and the text scales with the diagram like everything else in it.
  *
  * Its box wraps what is drawn of the text, with a margin of 4 pixels on each side, in the same pixels as the Font Size.
  * It isn't whole cells: text has no pins to keep on the grid.
@@ -38,7 +40,7 @@ export class Text extends Selectable implements Decoration {
     constructor(position: Point) {
         super(new PropertyRecord({
             'Orientation': new Property(Orientation.east),
-            'Label': new Property('Text'),
+            'Label': new Property(''),
             'Font Size': new Property(14)
         }));
         this.position = position;
@@ -61,9 +63,9 @@ export class Text extends Selectable implements Decoration {
         return BoundingBox.covering(this.layout().box, this.position);
     }
 
-    /** The text that is written, from the Label property. */
+    /** The text that is written: the Label property, or the placeholder while it is empty. */
     get text(): string {
-        return this.properties.get('Label')!.value as string;
+        return this.properties.get('Label')!.value as string || PLACEHOLDER;
     }
 
     /** The font size, from the Font Size property, so the panel and the drawing agree. */
