@@ -29,7 +29,7 @@
         <div class="pt-2 pb-2 flex-auto">
             <label for="gridMode" class="ml-2" pTooltip="Choose how to display the grid" showDelay="1000">Display
                 mode</label>
-            <p-selectbutton id="gridMode" [options]="this.gridModes"
+            <p-selectbutton id="gridMode" [options]="this.gridModes" [allowEmpty]="false"
                 [ngModel]="this.settings.workspaceSettings.gridSettings.gridMode"
                 (ngModelChange)="gridMode.emit($event)"></p-selectbutton>
         </div>
