@@ -29,7 +29,7 @@ test.describe('Text decoration', () => {
         await pick();
 
         await expect(palette.propertiesPanel.locator('.property label')).toHaveText(['Orientation', 'Label', 'Font Size']);
-        await expect(palette.property('Label').locator('input')).toHaveValue('Text');
+        await expect(palette.property('Label').locator('input')).toHaveValue('');
         await expect(palette.property('Font Size').locator('input')).toHaveValue('14');
     });
 
@@ -48,7 +48,8 @@ test.describe('Text decoration', () => {
         await diagram.moveFromCenterTo();
         await expect.poll(() => preview.drawn()).not.toBeNull();
         const input = palette.property('Label').locator('input');
-        await input.click();
+        const placeholder = (await preview.drawn())!;
+        await input.fill('Text');
         await input.press('End');
 
         // no Enter and no leaving the field: each key alone widens the text, and typing in the middle keeps the caret
@@ -61,8 +62,10 @@ test.describe('Text decoration', () => {
         }
         await expect(input).toBeFocused();
 
+        // emptied, the field stays empty and the diagram goes back to the placeholder
         await input.fill('');
-        await expect.poll(() => preview.drawn()).toBeNull();
+        await expect.poll(() => preview.drawn()).toEqual(placeholder);
+        await expect(input).toHaveValue('');
     });
 
     test('grows with its font size', async () => {

@@ -23,9 +23,10 @@ function boxCloseTo(left: number, top: number, width: number, height: number) {
 }
 
 describe('Text', () => {
-    it('should start as the word Text in size 14, facing east, so there is something to see', () => {
+    it('should start with an empty label in size 14, facing east, written as the placeholder Text', () => {
         const decoration = text();
 
+        expect(decoration.properties.get('Label')!.value).toBe('');
         expect(decoration.text).toBe('Text');
         expect(decoration.fontSize).toBe(14);
         expect(decoration.orientation).toBe(Orientation.east);
@@ -50,8 +51,11 @@ describe('Text', () => {
             expect(text({ 'Label': label, 'Font Size': fontSize }).getBoundingBox()).toEqual(boxCloseTo(0, 0, width, height));
         });
 
-        it('should keep its margins to select it by when the label is empty', () => {
-            expect(text({ 'Label': '' }).getBoundingBox()).toEqual(boxCloseTo(0, 0, 0.4, 0.4));
+        it('should wrap the placeholder when the label is emptied', () => {
+            const decoration = text({ 'Label': 'Carry' });
+            decoration.updateProperty('Label', '');
+
+            expect(decoration.getBoundingBox()).toEqual(text({ 'Label': 'Text' }).getBoundingBox());
         });
     });
 
@@ -64,6 +68,14 @@ describe('Text', () => {
             expect(100 * texts[0].scale).toBeCloseTo(1.5);
             // nothing is added to the path the layer strokes
             expect(points).toEqual([]);
+        });
+
+        it('should write the placeholder when the label is emptied, and leave the label empty', () => {
+            const decoration = text({ 'Label': 'Carry' });
+            decoration.updateProperty('Label', '');
+
+            expect(recordDrawing(decoration).texts.map(({ text }) => text)).toEqual(['Text']);
+            expect(decoration.properties.get('Label')!.value).toBe('');
         });
 
         it('should write in the colour the layer strokes in, so a ghost\'s is grey', () => {
