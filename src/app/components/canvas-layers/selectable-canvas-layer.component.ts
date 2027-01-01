@@ -1,10 +1,13 @@
 import { Directive } from "@angular/core";
+import type { Node } from "../../models/components/Component";
+import { Component, NODE_SIZE } from "../../models/components/Component";
 import type { Drawable } from "../../models/Drawable";
 import type { Box } from "../../models/orientation";
 import type { Point } from "../../models/Point";
 import { Selectable } from "../../models/Selectable";
 import { SelectableIndex } from "../../models/SelectableIndex";
 import { AbstractCanvasLayerComponent } from "./abstract-canvas-layer.component";
+import { snapToGrid } from "./grid-canvas-layer/Grid";
 
 /**
  * A layer whose drawables can be selected. It keeps an index of them alongside its drawable list, to find the one at a
@@ -55,6 +58,25 @@ export abstract class SelectableCanvasLayerComponent extends AbstractCanvasLayer
         // later in the drawable list is drawn over earlier
         const topIndex = Math.max(...found.map(selectable => this.drawableList.indexOf(selectable as Selectable & Drawable)));
         return this.drawableList[topIndex] as Selectable & Drawable;
+    }
+
+    /**
+     * The node whose bounding box a point is in, of a component on this layer.
+     *
+     * Nodes are on grid points, at the edge of their component's bounding box, so half of a node's box is outside its
+     * component's. The index is asked for the components at the grid point the node would be on, rather than at the
+     * point itself, so it finds the component from either half.
+     * @param point The point, in diagram coordinates
+     * @returns The node, or null if there is none
+     */
+    nodeAt(point: Point): Node | null {
+        const gridPoint = snapToGrid(point);
+        if (Math.max(Math.abs(point.x - gridPoint.x), Math.abs(point.y - gridPoint.y)) > NODE_SIZE / 2) return null;
+        for (const selectable of this.selectableIndex.allAt(gridPoint)) {
+            const node = selectable instanceof Component ? selectable.nodeAt(point) : null;
+            if (node) return node;
+        }
+        return null;
     }
 
     /**

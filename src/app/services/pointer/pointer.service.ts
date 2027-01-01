@@ -51,6 +51,8 @@ export interface ElementPointer {
      * or between its children.
      */
     enter$: Observable<ScopedPointerEvent>;
+    /** The pointer leaving the element: once each time, not when it moves between the element's children. */
+    leave$: Observable<ScopedPointerEvent>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -131,7 +133,8 @@ export class PointerService {
                 map(scope)
             ),
             wheel$: this.listen(element, 'wheel', { passive: false }).pipe(map(scope)),
-            enter$: this.listen(element, 'pointerenter', { passive: true }).pipe(map(scope))
+            enter$: this.listen(element, 'pointerenter', { passive: true }).pipe(map(scope)),
+            leave$: this.listen(element, 'pointerleave', { passive: true }).pipe(map(scope))
         };
     }
 
